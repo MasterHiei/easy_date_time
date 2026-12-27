@@ -1,32 +1,32 @@
 # Issue tracker: GitHub
 
-Issues and specifications for this repository live in GitHub Issues. Use the
-`gh` CLI from this checkout; it infers the repository from `origin`.
-
-## Authorization
-
-Reading and listing issues are allowed when needed for the current task.
-Creating, commenting on, editing, or closing an issue changes remote state and
-requires an explicit user or maintainer request. The command examples below do
-not grant that authorization.
+Issues and specs for this repo live in GitHub Issues. Use the `gh` CLI for all
+operations. Specify the upstream repository explicitly so the same command
+works from a fork.
 
 ## Conventions
 
-- **Create**: `gh issue create --title "..." --body "..."`
-- **Read**: `gh issue view <number> --comments`
-- **List**: `gh issue list --state open`
-- **Comment**: `gh issue comment <number> --body "..."`
-- **Update labels**: `gh issue edit <number> --add-label "..."` or
-  `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`
+- **Read an issue**: `gh issue view <number> --repo MasterHiei/easy_date_time --json number,title,body,labels,state,url,comments`
+- **List issues**: `gh issue list --repo MasterHiei/easy_date_time --state open --json number,title,body,labels,comments` with appropriate `--label` and `--state` filters.
+- **Create an issue**: `gh issue create --repo MasterHiei/easy_date_time --title "..." --body "..."`, or `--body-file - <<'EOF'` for a multi-line body.
+- **Comment on an issue**: `gh issue comment <number> --repo MasterHiei/easy_date_time --body "..."`
+- **Apply / remove labels**: `gh issue edit <number> --repo MasterHiei/easy_date_time --add-label "..."` / `--remove-label "..."`
+- **Close**: post the explanation with `gh issue comment <number> --repo MasterHiei/easy_date_time --body "..."`, then `gh issue close <number> --repo MasterHiei/easy_date_time`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
-## Specification source
+Use the issue and maintainer clarifications to establish requirements. Link
+the issue in the PR when one exists. Follow the
+[repository authorization rules](../../AGENTS.md) for issue changes: reading
+and listing are allowed; creating, commenting on, editing, or closing an issue
+changes remote state and requires explicit authorization.
 
-Use GitHub Issues as the durable source for repository specifications. A pull
-request should link the relevant issue when one exists; it does not supply
-missing requirements.
+## Pull requests as a triage surface
 
-## Skill routing
+**PRs as a request surface: no.**
 
-For an authorized issue-tracker publication, create a GitHub issue. To fetch a
-relevant ticket, run `gh issue view <number> --comments`.
+## When a skill says "publish to the issue tracker"
+
+Create a GitHub issue.
+
+## When a skill says "fetch the relevant ticket"
+
+Read it as in **Read an issue** above.

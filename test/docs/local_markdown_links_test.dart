@@ -13,10 +13,15 @@ void main() {
       expect(result.exitCode, 0, reason: result.stderr.toString());
 
       final missingTargets = <String>[];
-      final markdownFiles = result.stdout
-          .toString()
-          .split('\n')
-          .where((path) => path.isNotEmpty && !path.startsWith('doc/api/'));
+      final markdownFiles = <String>[
+        ...result.stdout
+            .toString()
+            .split('\n')
+            .where((path) => path.isNotEmpty && !path.startsWith('doc/api/')),
+        if (Directory('.agents').existsSync())
+          for (final entity in Directory('.agents').listSync(recursive: true))
+            if (entity is File && entity.path.endsWith('.md')) entity.path,
+      ];
 
       for (final path in markdownFiles) {
         final document = File(path);
@@ -31,8 +36,9 @@ void main() {
           }
 
           final localTarget = target.split(RegExp(r'[?#]')).first;
-          final resolved = File('${document.parent.path}/$localTarget');
-          if (!resolved.existsSync()) {
+          final resolvedPath = '${document.parent.path}/$localTarget';
+          if (FileSystemEntity.typeSync(resolvedPath) ==
+              FileSystemEntityType.notFound) {
             missingTargets.add('$path -> $target');
           }
         }

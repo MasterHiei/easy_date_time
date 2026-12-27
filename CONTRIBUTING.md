@@ -142,10 +142,16 @@ release with user-visible changes.
 
 ## Publishing a Release
 
-1. Wait for `Required CI` to pass on the `main` commit you intend to release.
-2. Push a `v<version>` tag that matches the version in `pubspec.yaml` at that
-   commit. Treat release tags as immutable.
-3. Check the publish workflow, then verify the version on pub.dev.
+1. Align the version in `pubspec.yaml`, the README install example, and the
+   top CHANGELOG entry. Add the release date when preparing to publish.
+2. On the `main` commit you intend to release, verify that the `main` push CI
+   run passed, including `Required CI` and the Package Validation `Publish dry
+   run` step.
+3. Push an immutable `v<version>` tag that matches `pubspec.yaml` at that
+   commit. The tag push triggers the
+   [publish workflow](.github/workflows/publish.yml).
+4. Check the publish run and verify that the exact version is available on
+   pub.dev.
 
 ## Testing Timezone Code
 
