@@ -1,29 +1,7 @@
-## Description
-<!-- Describe your changes -->
+## Changes
 
-## Type of Change
-<!-- Put an `x` in the boxes that apply -->
+Describe the problem and the resulting behavior. Link the related issue if applicable. Note public API or behavior changes, updated documentation and examples, and any timezone gap or overlap boundary tests.
 
-- [ ] Bug fix (non-breaking change which fixes an issue)
-- [ ] New feature (non-breaking change which adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
-- [ ] Documentation update
-- [ ] Performance improvement
-- [ ] Code refactoring
+## Verification
 
-## Testing
-<!-- Describe the tests you ran -->
-
-- [ ] I have added tests that prove my fix is effective or my feature works
-- [ ] I have run the relevant tests, analysis, and documentation checks
-- [ ] I have checked formatting without rewriting unrelated files
-
-## Checklist
-
-- [ ] My code follows the style guidelines of this project
-- [ ] I have performed a self-review of my own code
-- [ ] I have documented non-obvious constraints where needed
-- [ ] I have updated affected public documentation
-
-### Date/Time Logic Changes (if applicable)
-- [ ] I have added boundary tests for DST transitions when changing local date/time construction or rewriting.
+List the checks you ran and their results. Mention checks you did not run or could not run.
