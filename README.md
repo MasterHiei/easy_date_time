@@ -31,7 +31,7 @@ that accept `DateTime`, while timezone behavior remains explicit.
 
 ```yaml
 dependencies:
-  easy_date_time: ^0.12.4
+  easy_date_time: ^0.13.0
 ```
 
 ## Requirements
