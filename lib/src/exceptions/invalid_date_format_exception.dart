@@ -4,9 +4,10 @@ import '../parsing/parse_diagnostics.dart';
 /// Exception thrown when a date string cannot be parsed or fails validation.
 ///
 /// `parse()` throws this for malformed input, invalid calendar or offset
-/// values, and local times rejected by the configured
-/// [EasyParseOptions.localTimeResolution]. Check [diagnostics] to see which
-/// stage and policy failed.
+/// values, and input forms not supported by the configured options. Local
+/// times rejected by [EasyParseOptions.localTimeResolution] throw
+/// `InvalidLocalTimeException` instead. Check [diagnostics] to see which stage
+/// failed.
 ///
 /// **Solution**: Use `tryParse()` when a `null` result is enough:
 ///

@@ -352,6 +352,12 @@ void main() {
         ),
         throwsA(isA<InvalidDateFormatException>()),
       );
+      expect(
+        () => EasyDateTime.fromZonedIso8601String(
+          '2025-07-01T12:00:00+00:00[!u-ca=iso8601]',
+        ),
+        throwsA(isA<InvalidDateFormatException>()),
+      );
     });
 
     test('rejects malformed, invalid dates and non-colon offsets', () {
@@ -393,11 +399,6 @@ void main() {
                 OffsetResolution.fixed,
               )
               .having(
-                (e) => e.diagnostics.localTimeResolution,
-                'localTimeResolution',
-                isNull,
-              )
-              .having(
                 (e) => e.diagnostics.stage,
                 'stage',
                 ParseFailureStage.validation,
@@ -422,11 +423,6 @@ void main() {
                 (e) => e.diagnostics?.offsetResolution,
                 'offsetResolution',
                 OffsetResolution.fixed,
-              )
-              .having(
-                (e) => e.diagnostics?.localTimeResolution,
-                'localTimeResolution',
-                isNull,
               )
               .having(
                 (e) => e.diagnostics?.stage,

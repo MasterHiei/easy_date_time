@@ -119,19 +119,10 @@ void main() {
         ),
       ),
       throwsA(
-        isA<InvalidDateFormatException>()
+        isA<InvalidLocalTimeException>()
+            .having((e) => e.issue, 'issue', LocalTimeIssue.nonexistent)
             .having(
-              (e) => e.diagnostics.localTimeResolution,
-              'diagnostics.localTimeResolution',
-              LocalTimeResolution.reject,
-            )
-            .having(
-              (e) => e.diagnostics.localTimeIssue,
-              'diagnostics.localTimeIssue',
-              LocalTimeIssue.nonexistent,
-            )
-            .having(
-              (e) => e.diagnostics.stage,
+              (e) => e.diagnostics?.stage,
               'diagnostics.stage',
               ParseFailureStage.validation,
             ),

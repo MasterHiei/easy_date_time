@@ -600,6 +600,76 @@ void main() {
       expect(end.timeZoneOffset, const Duration(hours: -5));
       expect((end.hour, end.minute), (1, 59));
     });
+
+    test('explicit calendar methods match legacy getters', () {
+      final dt = EasyDateTime(
+        2025,
+        6,
+        15,
+        14,
+        30,
+        15,
+        200,
+        300,
+        TimeZones.newYork,
+      );
+      final pairs = [
+        (
+          dt.dateOnly,
+          dt.startOf(
+            DateTimeUnit.day,
+            localTimeResolution: LocalTimeResolution.reject,
+          ),
+        ),
+        (
+          dt.startOfDay,
+          dt.startOf(
+            DateTimeUnit.day,
+            localTimeResolution: LocalTimeResolution.reject,
+          ),
+        ),
+        (
+          dt.endOfDay,
+          dt.endOf(
+            DateTimeUnit.day,
+            localTimeResolution: LocalTimeResolution.reject,
+          ),
+        ),
+        (
+          dt.startOfMonth,
+          dt.startOf(
+            DateTimeUnit.month,
+            localTimeResolution: LocalTimeResolution.reject,
+          ),
+        ),
+        (
+          dt.endOfMonth,
+          dt.endOf(
+            DateTimeUnit.month,
+            localTimeResolution: LocalTimeResolution.reject,
+          ),
+        ),
+        (
+          dt.tomorrow,
+          dt.addCalendarDays(
+            1,
+            localTimeResolution: LocalTimeResolution.reject,
+          ),
+        ),
+        (
+          dt.yesterday,
+          dt.subtractCalendarDays(
+            1,
+            localTimeResolution: LocalTimeResolution.reject,
+          ),
+        ),
+      ];
+
+      for (final (legacy, explicit) in pairs) {
+        expect(explicit.microsecondsSinceEpoch, legacy.microsecondsSinceEpoch);
+        expect(explicit.locationName, legacy.locationName);
+      }
+    });
   });
 
   group('LocalTimeResolution parsing', () {
@@ -614,7 +684,7 @@ void main() {
       );
     });
 
-    test('parse wraps reject at gap with diagnostics and tryParse null', () {
+    test('parse throws the local-time exception at a gap', () {
       EasyDateTime.setDefaultLocation(TimeZones.newYork);
       const options = EasyParseOptions(
         mode: EasyParseMode.isoStrict,
@@ -624,26 +694,27 @@ void main() {
       expect(
         () => EasyDateTime.parse('2025-03-09T02:30:00', options: options),
         throwsA(
-          isA<InvalidDateFormatException>()
+          isA<InvalidLocalTimeException>()
+              .having((e) => e.issue, 'issue', LocalTimeIssue.nonexistent)
               .having(
-                (e) => e.diagnostics.localTimeResolution,
-                'diagnostics.localTimeResolution',
+                (e) => e.resolution,
+                'resolution',
                 LocalTimeResolution.reject,
               )
               .having(
-                (e) => e.diagnostics.localTimeIssue,
-                'diagnostics.localTimeIssue',
-                LocalTimeIssue.nonexistent,
-              )
-              .having(
-                (e) => e.diagnostics.stage,
+                (e) => e.diagnostics?.stage,
                 'diagnostics.stage',
                 ParseFailureStage.validation,
               )
               .having(
-                (e) => e.diagnostics.mode,
-                'mode',
+                (e) => e.diagnostics?.mode,
+                'diagnostics.mode',
                 EasyParseMode.isoStrict,
+              )
+              .having(
+                (e) => e.diagnostics?.offsetResolution,
+                'diagnostics.offsetResolution',
+                OffsetResolution.fixed,
               )
               .having(
                 (e) => e.message,
@@ -659,7 +730,7 @@ void main() {
       );
     });
 
-    test('parse wraps reject at overlap and tryParse returns null', () {
+    test('parse throws the local-time exception at an overlap', () {
       EasyDateTime.setDefaultLocation(TimeZones.newYork);
       const options = EasyParseOptions(
         localTimeResolution: LocalTimeResolution.reject,
@@ -668,19 +739,10 @@ void main() {
       expect(
         () => EasyDateTime.parse('2025-11-02T01:30:00', options: options),
         throwsA(
-          isA<InvalidDateFormatException>()
+          isA<InvalidLocalTimeException>()
+              .having((e) => e.issue, 'issue', LocalTimeIssue.ambiguous)
               .having(
-                (e) => e.diagnostics.localTimeResolution,
-                'diagnostics.localTimeResolution',
-                LocalTimeResolution.reject,
-              )
-              .having(
-                (e) => e.diagnostics.localTimeIssue,
-                'diagnostics.localTimeIssue',
-                LocalTimeIssue.ambiguous,
-              )
-              .having(
-                (e) => e.diagnostics.stage,
+                (e) => e.diagnostics?.stage,
                 'diagnostics.stage',
                 ParseFailureStage.validation,
               ),
@@ -692,7 +754,7 @@ void main() {
       );
     });
 
-    test('normalized input preserves validation stage for local rejection', () {
+    test('normalized input still throws the local-time exception', () {
       EasyDateTime.setDefaultLocation(TimeZones.newYork);
       const options = EasyParseOptions(
         localTimeResolution: LocalTimeResolution.reject,
@@ -701,21 +763,12 @@ void main() {
       expect(
         () => EasyDateTime.parse('2025/03/09 02:30:00', options: options),
         throwsA(
-          isA<InvalidDateFormatException>()
+          isA<InvalidLocalTimeException>()
+              .having((e) => e.issue, 'issue', LocalTimeIssue.nonexistent)
               .having(
-                (e) => e.diagnostics.stage,
+                (e) => e.diagnostics?.stage,
                 'diagnostics.stage',
                 ParseFailureStage.validation,
-              )
-              .having(
-                (e) => e.diagnostics.localTimeResolution,
-                'diagnostics.localTimeResolution',
-                LocalTimeResolution.reject,
-              )
-              .having(
-                (e) => e.diagnostics.localTimeIssue,
-                'diagnostics.localTimeIssue',
-                LocalTimeIssue.nonexistent,
               ),
         ),
       );
@@ -725,7 +778,7 @@ void main() {
       );
     });
 
-    test('hour-only input offsets do not apply localTimeResolution', () {
+    test('hour-only input offsets are rejected when a policy is set', () {
       EasyDateTime.setDefaultLocation(TimeZones.newYork);
       const options = EasyParseOptions(
         localTimeResolution: LocalTimeResolution.reject,
@@ -733,9 +786,50 @@ void main() {
 
       for (final input in ['2025-03-09T02:30+00', '2025-06-01T12:00+08']) {
         final legacy = EasyDateTime.parse(input);
+        expect(legacy.locationName, 'America/New_York', reason: input);
+        expect(
+          () => EasyDateTime.parse(input, options: options),
+          throwsA(
+            isA<InvalidDateFormatException>().having(
+              (e) => e.diagnostics.stage,
+              'diagnostics.stage',
+              ParseFailureStage.validation,
+            ),
+          ),
+          reason: input,
+        );
+        expect(EasyDateTime.tryParse(input, options: options), isNull);
+      }
+    });
+
+    test('hour-only offsets remain supported with a policy and location', () {
+      const input = '2025-06-01T12:00+08';
+      final expected = EasyDateTime.parse(input, location: TimeZones.tokyo);
+      final actual = EasyDateTime.parse(
+        input,
+        location: TimeZones.tokyo,
+        options: const EasyParseOptions(
+          localTimeResolution: LocalTimeResolution.reject,
+        ),
+      );
+
+      expect(actual.locationName, 'Asia/Tokyo');
+      expect(actual.microsecondsSinceEpoch, expected.microsecondsSinceEpoch);
+    });
+
+    test('complete offsets and Z still bypass local-time policy', () {
+      EasyDateTime.setDefaultLocation(TimeZones.newYork);
+      const options = EasyParseOptions(
+        localTimeResolution: LocalTimeResolution.reject,
+      );
+
+      for (final input in [
+        '2025-06-01T12:00+08:00',
+        '2025-06-01T12:00-0330',
+        '2025-06-01T12:00Z',
+      ]) {
         final actual = EasyDateTime.parse(input, options: options);
-        expect(actual.isAtSameMomentAs(legacy), isTrue, reason: input);
-        expect(actual.locationName, 'America/New_York', reason: input);
+        expect(actual.isAtSameMomentAs(DateTime.parse(input)), isTrue);
       }
     });
 
@@ -796,48 +890,20 @@ void main() {
       expect(result.toIso8601String(), expected.toIso8601String());
     });
 
-    test('diagnostics omit local policy when local resolution is not used', () {
+    test('format failures remain invalid date format exceptions', () {
       const options = EasyParseOptions(
-        localTimeResolution: LocalTimeResolution.earlier,
+        localTimeResolution: LocalTimeResolution.reject,
       );
-      expect(
+      for (final call in [
         () => EasyDateTime.parse('not-a-date', options: options),
-        throwsA(
-          isA<InvalidDateFormatException>()
-              .having(
-                (e) => e.diagnostics.localTimeResolution,
-                'diagnostics.localTimeResolution',
-                isNull,
-              )
-              .having(
-                (e) => e.diagnostics.localTimeIssue,
-                'diagnostics.localTimeIssue',
-                isNull,
-              ),
-        ),
-      );
-      expect(
         () => EasyDateTime.parse(
           'not-a-date',
           location: TimeZones.tokyo,
-          options: const EasyParseOptions(
-            localTimeResolution: LocalTimeResolution.reject,
-          ),
+          options: options,
         ),
-        throwsA(
-          isA<InvalidDateFormatException>()
-              .having(
-                (e) => e.diagnostics.localTimeResolution,
-                'diagnostics.localTimeResolution',
-                isNull,
-              )
-              .having(
-                (e) => e.diagnostics.localTimeIssue,
-                'diagnostics.localTimeIssue',
-                isNull,
-              ),
-        ),
-      );
+      ]) {
+        expect(call, throwsA(isA<InvalidDateFormatException>()));
+      }
     });
   });
 }

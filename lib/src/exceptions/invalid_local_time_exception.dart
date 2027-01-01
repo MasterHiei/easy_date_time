@@ -1,7 +1,12 @@
 import '../parsing/local_time_resolution.dart';
+import '../parsing/parse_diagnostics.dart';
 
 /// Exception thrown when a local time cannot be resolved in the target
 /// timezone with the requested [LocalTimeResolution].
+///
+/// `EasyDateTime.parse()` throws this directly when the parsed local fields
+/// are rejected; [diagnostics] then describes the parse attempt.
+/// `EasyDateTime.tryParse()` returns `null`.
 final class InvalidLocalTimeException implements Exception {
   /// Creates a new [InvalidLocalTimeException].
   InvalidLocalTimeException({
@@ -16,33 +21,34 @@ final class InvalidLocalTimeException implements Exception {
     required this.microsecond,
     required this.issue,
     required this.resolution,
+    this.diagnostics,
   });
 
-  /// Name of the location in which resolution failed.
+  /// Location where resolution failed.
   final String locationName;
 
-  /// Local year field that could not be resolved.
+  /// Local year field.
   final int year;
 
-  /// Local month field that could not be resolved.
+  /// Local month field.
   final int month;
 
-  /// Local day field that could not be resolved.
+  /// Local day field.
   final int day;
 
-  /// Local hour field that could not be resolved.
+  /// Local hour field.
   final int hour;
 
-  /// Local minute field that could not be resolved.
+  /// Local minute field.
   final int minute;
 
-  /// Local second field that could not be resolved.
+  /// Local second field.
   final int second;
 
-  /// Local millisecond field that could not be resolved.
+  /// Local millisecond field.
   final int millisecond;
 
-  /// Local microsecond field that could not be resolved.
+  /// Local microsecond field.
   final int microsecond;
 
   /// Whether the local time is nonexistent or ambiguous.
@@ -50,6 +56,12 @@ final class InvalidLocalTimeException implements Exception {
 
   /// Policy that rejected the local time.
   final LocalTimeResolution resolution;
+
+  /// Parse metadata when this exception comes from `EasyDateTime.parse()`.
+  ///
+  /// `null` when thrown by `EasyDateTime.fromLocalFields()` or a local-field
+  /// operation.
+  final ParseDiagnostics? diagnostics;
 
   /// Human-readable description of the unresolved local time without the
   /// exception class prefix.

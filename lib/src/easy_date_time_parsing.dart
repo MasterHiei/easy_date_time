@@ -14,15 +14,11 @@ ParseDiagnostics _parseDiagnosticsForStage({
   required EasyParseMode mode,
   required OffsetResolution offsetResolution,
   required ParseFailureStage stage,
-  LocalTimeResolution? localTimeResolution,
-  LocalTimeIssue? localTimeIssue,
 }) {
   return ParseDiagnostics(
     mode: mode,
     offsetResolution: offsetResolution,
     stage: stage,
-    localTimeResolution: localTimeResolution,
-    localTimeIssue: localTimeIssue,
   );
 }
 
@@ -32,8 +28,6 @@ _StagedFormatException _stagedFormatException(
   required EasyParseMode mode,
   required OffsetResolution offsetResolution,
   required ParseFailureStage stage,
-  LocalTimeResolution? localTimeResolution,
-  LocalTimeIssue? localTimeIssue,
 }) {
   return _StagedFormatException(
     message: error.message,
@@ -43,8 +37,6 @@ _StagedFormatException _stagedFormatException(
       mode: mode,
       offsetResolution: offsetResolution,
       stage: stage,
-      localTimeResolution: localTimeResolution,
-      localTimeIssue: localTimeIssue,
     ),
   );
 }
@@ -83,14 +75,22 @@ Duration? _extractTimezoneOffset(String input) {
   return Duration(hours: sign * hours, minutes: sign * minutes);
 }
 
-/// Whether [input] ends in an offset-like suffix after its time component.
+/// Returns the hour-only offset suffix such as `+08`, or `null`.
 ///
-/// Covers hour-only offsets such as `+08`, which legacy parsing accepts but
-/// [_extractTimezoneOffset] does not classify.
-bool _hasHourOnlyOffsetSuffix(String input) {
+/// Legacy parsing accepts these suffixes without applying them as offsets.
+String? _hourOnlyOffsetSuffix(String input) {
   final timeStart = input.indexOf(_dateTimeSeparator);
-  if (timeStart < 0) return false;
-  return _hourOnlyOffsetSuffixPattern.hasMatch(input.substring(timeStart + 1));
+  if (timeStart < 0) return null;
+  final match = _hourOnlyOffsetSuffixPattern.firstMatch(
+    input.substring(timeStart + 1),
+  );
+  return match?.group(0);
+}
+
+String _fullHourOffset(String suffix) {
+  final sign = suffix[0];
+  final hours = suffix.substring(1).padLeft(2, '0');
+  return '$sign$hours:00';
 }
 
 /// Formats a Duration offset as a timezone offset string (e.g., +05:17).
@@ -178,6 +178,24 @@ EasyDateTime _parseDateTimeString(
     );
   }
 
+  final hourOnlyOffset =
+      location == null && effectiveLocalTimeResolution != null
+      ? _hourOnlyOffsetSuffix(trimmed)
+      : null;
+  if (hourOnlyOffset != null) {
+    throw _stagedFormatException(
+      FormatException(
+        'Hour-only offset "$hourOnlyOffset" is not supported with '
+        'localTimeResolution. Use "${_fullHourOffset(hourOnlyOffset)}" or '
+        'omit localTimeResolution.',
+      ),
+      source: dateTimeString,
+      mode: effectiveMode,
+      offsetResolution: effectiveResolution,
+      stage: ParseFailureStage.validation,
+    );
+  }
+
   if (effectiveMode == EasyParseMode.isoStrict) {
     try {
       _validateStrict(trimmed);
@@ -253,33 +271,39 @@ EasyDateTime _parseDateTimeString(
       );
     }
 
-    final localTimeResolution = _hasHourOnlyOffsetSuffix(trimmed)
-        ? null
-        : effectiveLocalTimeResolution;
-    return EasyDateTime.fromLocalFields(
-      year: dt.year,
-      month: dt.month,
-      day: dt.day,
-      hour: dt.hour,
-      minute: dt.minute,
-      second: dt.second,
-      millisecond: dt.millisecond,
-      microsecond: dt.microsecond,
-      location: config.effectiveDefaultLocation,
-      localTimeResolution: localTimeResolution,
-    );
-  } on InvalidLocalTimeException catch (error) {
-    throw _StagedFormatException(
-      message: error.message,
-      source: dateTimeString,
-      diagnostics: _parseDiagnosticsForStage(
-        mode: effectiveMode,
-        offsetResolution: effectiveResolution,
-        stage: ParseFailureStage.validation,
+    try {
+      return EasyDateTime.fromLocalFields(
+        year: dt.year,
+        month: dt.month,
+        day: dt.day,
+        hour: dt.hour,
+        minute: dt.minute,
+        second: dt.second,
+        millisecond: dt.millisecond,
+        microsecond: dt.microsecond,
+        location: config.effectiveDefaultLocation,
         localTimeResolution: effectiveLocalTimeResolution,
-        localTimeIssue: error.issue,
-      ),
-    );
+      );
+    } on InvalidLocalTimeException catch (error) {
+      throw InvalidLocalTimeException(
+        locationName: error.locationName,
+        year: error.year,
+        month: error.month,
+        day: error.day,
+        hour: error.hour,
+        minute: error.minute,
+        second: error.second,
+        millisecond: error.millisecond,
+        microsecond: error.microsecond,
+        issue: error.issue,
+        resolution: error.resolution,
+        diagnostics: _parseDiagnosticsForStage(
+          mode: effectiveMode,
+          offsetResolution: effectiveResolution,
+          stage: ParseFailureStage.validation,
+        ),
+      );
+    }
   } on FormatException catch (error) {
     final normalized = _tryNormalizeFormat(trimmed);
     if (normalized != null && normalized != trimmed) {
@@ -291,22 +315,6 @@ EasyDateTime _parseDateTimeString(
           options: options,
         );
       } on _StagedFormatException catch (normalizedError) {
-        final innerDiagnostics = normalizedError.diagnostics;
-        if (innerDiagnostics.stage == ParseFailureStage.validation &&
-            innerDiagnostics.localTimeResolution != null) {
-          throw _StagedFormatException(
-            message: normalizedError.message,
-            source: dateTimeString,
-            offset: normalizedError.offset,
-            diagnostics: _parseDiagnosticsForStage(
-              mode: effectiveMode,
-              offsetResolution: effectiveResolution,
-              stage: ParseFailureStage.validation,
-              localTimeResolution: innerDiagnostics.localTimeResolution,
-              localTimeIssue: innerDiagnostics.localTimeIssue,
-            ),
-          );
-        }
         throw _stagedFormatException(
           normalizedError,
           source: dateTimeString,

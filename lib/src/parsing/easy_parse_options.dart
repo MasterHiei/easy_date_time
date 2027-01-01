@@ -40,16 +40,13 @@ final class EasyParseOptions {
 
   /// Policy for resolving local fields in timezone gaps or overlaps.
   ///
-  /// `null` preserves the legacy implicit resolution. The policy applies only
-  /// to unoffset input parsed without an explicit `location`. Inputs with a
-  /// numeric or `Z` offset bypass it. Hour-only offsets such as `+08` also
-  /// keep the legacy field-parsing behavior and bypass this policy.
+  /// `null` keeps the implicit resolution. The policy applies only to input
+  /// without an offset parsed without an explicit `location`. When this policy
+  /// is set, hour-only offsets such as `+08` are rejected: write `+08:00` or
+  /// omit the policy.
   ///
-  /// `EasyDateTime.parse()` reports a rejection as
-  /// `InvalidDateFormatException`, with `localTimeResolution` and
-  /// `localTimeIssue` set in `ParseDiagnostics` and stage `validation`;
-  /// `EasyDateTime.tryParse()` returns `null`.
-  /// `EasyDateTime.fromLocalFields()` and local-field operations throw
-  /// `InvalidLocalTimeException` directly.
+  /// When [LocalTimeResolution.reject] finds a gap or overlap,
+  /// `EasyDateTime.parse()` throws `InvalidLocalTimeException` with parse
+  /// diagnostics attached. `EasyDateTime.tryParse()` returns `null`.
   final LocalTimeResolution? localTimeResolution;
 }

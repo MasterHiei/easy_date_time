@@ -106,12 +106,11 @@ class EasyDateTime implements DateTime {
   /// If [location] is not provided, uses the global default timezone
   /// (set via [setDefaultLocation]) or the configured local location.
   ///
-  /// ## DST Boundary Behavior
+  /// ## Local time gaps and overlaps
   ///
-  /// The underlying timezone database resolves local times in DST gaps and
-  /// overlaps, and its choice can differ by region. Use
-  /// [EasyDateTime.fromLocalFields] with [LocalTimeResolution] when you need a
-  /// specific policy.
+  /// The underlying timezone database resolves local times in gaps and overlaps,
+  /// and its choice can differ by region. Use [EasyDateTime.fromLocalFields]
+  /// with [LocalTimeResolution] when you need a specific policy.
   ///
   /// **Throws [TimeZoneNotInitializedException]** if [EasyDateTime.initializeTimeZone]
   /// has not been called at app startup.
@@ -159,8 +158,8 @@ class EasyDateTime implements DateTime {
   ///
   /// Pass [localTimeResolution] to resolve a gap or overlap explicitly; see
   /// [LocalTimeResolution] for the available policies. Passing `null` keeps
-  /// the legacy implicit resolution. If [location] is omitted, the configured
-  /// default or local location is used.
+  /// the implicit behavior. If [location] is omitted, the configured default
+  /// or local location is used.
   ///
   /// **Throws [InvalidLocalTimeException]** when [localTimeResolution] rejects
   /// a gap or overlap.
@@ -179,8 +178,7 @@ class EasyDateTime implements DateTime {
   ///   location: ny,
   ///   localTimeResolution: LocalTimeResolution.compatible,
   /// );
-  /// // 2025-03-09 03:30-04:00; LocalTimeResolution.reject throws
-  /// // InvalidLocalTimeException for the same fields.
+  /// // 2025-03-09 03:30-04:00
   /// ```
   factory EasyDateTime.fromLocalFields({
     required int year,
@@ -470,17 +468,23 @@ class EasyDateTime implements DateTime {
   ///
   /// When neither the input nor the call specifies a timezone, the calendar
   /// and clock fields are interpreted in [effectiveDefaultLocation]. Date-only
-  /// input starts at midnight. The location's rules resolve any gap or overlap.
-  ///
-  /// When [options] sets [EasyParseOptions.localTimeResolution], unoffset
-  /// input without an explicit [location] uses that policy. A rejected local
-  /// time is thrown as [InvalidDateFormatException]; [tryParse] returns `null`.
-  /// See [EasyParseOptions.localTimeResolution] for the inputs that use the
-  /// policy and the available diagnostics.
-  ///
-  /// If you pass [location], the result represents the instant returned by
-  /// [DateTime.parse] in that location. For input without a timezone, Dart
+  /// input starts at midnight. The location's rules resolve any gap or overlap;
+  /// [EasyParseOptions.localTimeResolution] chooses that policy for unoffset
+  /// input. If you pass [location], the result represents the instant returned
+  /// by [DateTime.parse] in that location. For input without a timezone, Dart
   /// uses the host's local timezone to determine the instant.
+  ///
+  /// **Throws**
+  /// - [InvalidDateFormatException] for malformed input, invalid calendar
+  ///   fields, or input forms not supported by the selected options.
+  /// - [InvalidLocalTimeException] when the local-time policy rejects the
+  ///   fields. The exception includes parse diagnostics.
+  /// - [InvalidTimeZoneException] when offset resolution finds no region.
+  /// - [TimeZoneNotInitializedException] before timezone data is initialized.
+  ///
+  /// Use [EasyParseMode.isoStrict] in [options] to reject invalid calendar
+  /// dates. The legacy and compatible modes allow supported overflow dates,
+  /// such as February 30 normalizing to March 2 in a common year.
   ///
   /// ## Examples
   ///
@@ -496,16 +500,7 @@ class EasyDateTime implements DateTime {
   /// print(inNY.minute); // 30
   /// ```
   ///
-  /// **Throws [TimeZoneNotInitializedException]** if [EasyDateTime.initializeTimeZone]
-  /// has not been called at app startup.
-  ///
-  /// Use [EasyParseMode.isoStrict] in [options] to reject invalid calendar
-  /// dates with an [InvalidDateFormatException]. The legacy and compatible
-  /// modes allow supported overflow dates, such as February 30 normalizing to
-  /// March 2 in a common year.
-  ///
-  /// See also:
-  /// - [tryParse] for safe parsing of user input.
+  /// See also [tryParse], which returns `null` on any failure.
   factory EasyDateTime.parse(
     String dateTimeString, {
     Location? location,
@@ -827,8 +822,7 @@ class EasyDateTime implements DateTime {
   @override
   String toIso8601String() => _tzDateTime.toIso8601String();
 
-  /// Returns an RFC 9557-style zoned ISO 8601 string preserving the IANA
-  /// location.
+  /// Returns a zoned ISO 8601 string preserving the IANA location.
   ///
   /// For years in the four-digit standard range and whole-minute offsets, the
   /// output conforms to RFC 9557 and includes a colon-formatted offset and a
@@ -852,21 +846,26 @@ class EasyDateTime implements DateTime {
   // Parsing from Zoned ISO 8601
   // ============================================================
 
-  /// Creates an [EasyDateTime] from an RFC 9557-style zoned ISO 8601 string.
+  /// Creates an [EasyDateTime] from a zoned ISO 8601 string in the supported
+  /// RFC 9557 format.
   ///
   /// Supported forms include:
   /// - `2025-12-01T10:30:00+09:00[Asia/Tokyo]`
   /// - `2025-07-01T12:00:00Z[Europe/Paris]`
   /// - `2026-01-18T10:30:00+05:45[+05:45]`
-  /// - Offset-only strings, which restore fixed offset or UTC locations.
+  /// - Offset-only strings, which restore fixed-offset or UTC locations.
   ///
   /// Parsing checks calendar fields strictly and retains explicit numeric
-  /// offsets as fixed locations. It requires a `Z`/`z` or numeric offset,
-  /// accepts `T`/`t`, truncates fractional seconds beyond microseconds, and
-  /// allows one optional time-zone suffix (`[Region]`, `[+05:45]`, or
-  /// `[!Region]`). Extra bracketed tags such as `[u-ca=iso8601]` are rejected.
-  /// Years may have four to six digits with an optional sign; formatting uses
-  /// the signed six-digit form outside `0000-9999`.
+  /// offsets as fixed-offset locations. It requires a `Z`/`z` or numeric
+  /// offset, accepts `T`/`t`, truncates fractional seconds beyond
+  /// microseconds, and allows one optional time-zone suffix (`[Region]`,
+  /// `[+05:45]`, or `[!Region]`). Additional annotations such as
+  /// `[u-ca=iso8601]` are rejected rather than ignored. Years may have four to
+  /// six digits with an optional sign; formatting uses the signed six-digit
+  /// form outside `0000-9999`.
+  ///
+  /// This factory does not take [EasyParseOptions]: the offset and optional
+  /// suffix already determine the instant and location.
   ///
   /// For a named region with a known numeric offset, the offset must match the
   /// region at that instant and selects the occurrence during an overlap.
@@ -891,7 +890,7 @@ class EasyDateTime implements DateTime {
   ///
   /// This is equivalent to [parse] but with a more explicit name.
   ///
-  /// Pass [options] to retain an exact numeric offset as a fixed offset
+  /// Pass [options] to retain an exact numeric offset as a fixed-offset
   /// location when deserializing ISO 8601 data.
   ///
   /// ```dart
@@ -973,12 +972,11 @@ class EasyDateTime implements DateTime {
   /// For month/year changes that should clamp to valid dates, use
   /// [copyWithClamped] instead.
   ///
-  /// Pass [localTimeResolution] to resolve a resulting gap or overlap
-  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
-  /// keeps the legacy implicit resolution. When the receiver is statically typed as [DateTime], Dart
-  /// selects its `copyWith()` extension and returns a core [DateTime]. Keep
-  /// the receiver typed as [EasyDateTime] when its [location] must remain
-  /// available.
+  /// Pass [localTimeResolution] to control a resulting gap or overlap; see
+  /// [LocalTimeResolution]. `null` keeps the implicit behavior. When the
+  /// receiver is statically typed as [DateTime], Dart selects its `copyWith()`
+  /// extension and returns a core [DateTime]. Keep the receiver typed as
+  /// [EasyDateTime] when its [location] must remain available.
   EasyDateTime copyWith({
     Location? location,
     int? year,
@@ -1030,9 +1028,8 @@ class EasyDateTime implements DateTime {
   /// print(nextMonth);  // 2025-02-28 (not March!)
   /// ```
   ///
-  /// Pass [localTimeResolution] to resolve a resulting gap or overlap
-  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
-  /// keeps the legacy implicit resolution.
+  /// Pass [localTimeResolution] to control a resulting gap or overlap; see
+  /// [LocalTimeResolution]. `null` keeps the implicit behavior.
   EasyDateTime copyWithClamped({
     Location? location,
     int? year,
@@ -1071,9 +1068,8 @@ class EasyDateTime implements DateTime {
 
   /// Returns a new [EasyDateTime] set to the start of the specified [unit].
   ///
-  /// Pass [localTimeResolution] to resolve a resulting gap or overlap
-  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
-  /// keeps the legacy implicit resolution.
+  /// Pass [localTimeResolution] to control a resulting gap or overlap; see
+  /// [LocalTimeResolution]. `null` keeps the implicit behavior.
   ///
   /// ```dart
   /// final dt = EasyDateTime(2025, 6, 15, 14, 30, 45);
@@ -1138,9 +1134,8 @@ class EasyDateTime implements DateTime {
 
   /// Returns a new [EasyDateTime] set to the end of the specified [unit].
   ///
-  /// Pass [localTimeResolution] to resolve a resulting gap or overlap
-  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
-  /// keeps the legacy implicit resolution.
+  /// Pass [localTimeResolution] to control a resulting gap or overlap; see
+  /// [LocalTimeResolution]. `null` keeps the implicit behavior.
   ///
   /// ```dart
   /// final dt = EasyDateTime(2025, 6, 15, 14, 30, 45);

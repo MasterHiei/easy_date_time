@@ -13,13 +13,12 @@
 /// gap and `earlier` for an overlap.
 ///
 /// Resolution uses the transitions recorded in the loaded timezone database.
-/// Dates beyond the last recorded transition resolve as ordinary local times
-/// because the loaded data does not identify a gap or overlap there.
+/// Beyond the last recorded transition, the loaded data defines no gap or
+/// overlap, so fields resolve as ordinary local times.
 enum LocalTimeResolution {
   /// Shifts a gap forward and chooses the earlier instant for an overlap.
   ///
-  /// This is not the legacy implicit resolution used when no policy is
-  /// supplied.
+  /// This differs from the implicit behavior when no policy is supplied.
   compatible,
 
   /// Shifts a gap backward and chooses the earlier instant for an overlap.
@@ -31,8 +30,9 @@ enum LocalTimeResolution {
   /// Fails for a gap or an overlap instead of choosing a result.
   ///
   /// `EasyDateTime.fromLocalFields()` and local-field operations throw
-  /// `InvalidLocalTimeException`. `EasyDateTime.parse()` throws
-  /// `InvalidDateFormatException` with `localTimeIssue` in its diagnostics.
+  /// `InvalidLocalTimeException`. `EasyDateTime.parse()` throws the same
+  /// exception with parse diagnostics, and `EasyDateTime.tryParse()` returns
+  /// `null`.
   reject,
 }
 
