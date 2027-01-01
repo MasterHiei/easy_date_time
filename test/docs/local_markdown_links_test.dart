@@ -31,8 +31,9 @@ void main() {
           }
 
           final localTarget = target.split(RegExp(r'[?#]')).first;
-          final resolved = File('${document.parent.path}/$localTarget');
-          if (!resolved.existsSync()) {
+          final resolvedPath = '${document.parent.path}/$localTarget';
+          if (FileSystemEntity.typeSync(resolvedPath) ==
+              FileSystemEntityType.notFound) {
             missingTargets.add('$path -> $target');
           }
         }

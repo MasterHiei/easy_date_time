@@ -23,15 +23,26 @@ part 'retrofit_example.g.dart';
 // Custom Converters (define these in your project)
 // ============================================================
 
+EasyDateTime _parseStoredDateTime(String value) {
+  try {
+    return EasyDateTime.fromZonedIso8601String(value);
+  } on InvalidDateFormatException {
+    return EasyDateTime.fromIso8601String(
+      value,
+      options: const EasyParseOptions(),
+    );
+  }
+}
+
 /// JsonConverter for non-nullable EasyDateTime fields.
 class EasyDateTimeConverter implements JsonConverter<EasyDateTime, String> {
   const EasyDateTimeConverter();
 
   @override
-  EasyDateTime fromJson(String json) => EasyDateTime.fromIso8601String(json);
+  EasyDateTime fromJson(String json) => _parseStoredDateTime(json);
 
   @override
-  String toJson(EasyDateTime object) => object.toIso8601String();
+  String toJson(EasyDateTime object) => object.toZonedIso8601String();
 }
 
 /// JsonConverter for nullable EasyDateTime fields.
@@ -41,10 +52,10 @@ class EasyDateTimeNullableConverter
 
   @override
   EasyDateTime? fromJson(String? json) =>
-      json == null ? null : EasyDateTime.fromIso8601String(json);
+      json == null ? null : _parseStoredDateTime(json);
 
   @override
-  String? toJson(EasyDateTime? object) => object?.toIso8601String();
+  String? toJson(EasyDateTime? object) => object?.toZonedIso8601String();
 }
 
 // ============================================================

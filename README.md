@@ -31,7 +31,7 @@ that accept `DateTime`, while timezone behavior remains explicit.
 
 ```yaml
 dependencies:
-  easy_date_time: ^0.12.4
+  easy_date_time: ^0.13.0
 ```
 
 ## Requirements
@@ -61,8 +61,8 @@ print(source.locationName);  // UTC+08:00 in fixed mode
 print(ny.locationName);      // America/New_York
 ```
 
-By default, `parse()` uses legacy region resolution for offsets with hours and
-minutes.
+When `options` is omitted, `parse()` uses legacy region resolution for offsets
+written with hours and minutes.
 
 ## Parse policy model
 
@@ -90,6 +90,77 @@ final dt = EasyDateTime.parse(
   ),
 );
 ```
+
+### Local-time resolution
+
+Local fields can fall in a gap or overlap when a timezone changes its offset.
+In a gap, clocks jump forward and the requested local time does not exist; in
+an overlap, clocks fall back and the same local time occurs at two instants.
+Pass `LocalTimeResolution` to choose the result explicitly instead of relying
+on the timezone's implicit behavior.
+
+```dart
+final resolved = EasyDateTime.fromLocalFields(
+  year: 2025,
+  month: 3,
+  day: 9,
+  hour: 2,
+  minute: 30,
+  location: TimeZones.newYork,
+  localTimeResolution: LocalTimeResolution.compatible,
+);
+// 2025-03-09 03:30-04:00: the 02:30 gap shifts forward.
+```
+
+| Policy | Gap result | Overlap result |
+|---|---|---|
+| `compatible` | Shift forward | Earlier instant |
+| `earlier` | Shift backward | Earlier instant |
+| `later` | Shift forward | Later instant |
+| `reject` | Throw `InvalidLocalTimeException` | Throw `InvalidLocalTimeException` |
+
+For new code, `compatible` is a reasonable explicit choice aligned with
+Temporal; use `reject` to report nonexistent or ambiguous times. It differs
+from the implicit behavior used when no policy is supplied.
+
+Parsing unoffset input in the default location accepts the same policy:
+
+```dart
+EasyDateTime.setDefaultLocation(TimeZones.newYork);
+final parsed = EasyDateTime.parse(
+  '2025-03-09T02:30:00',
+  options: const EasyParseOptions(
+    localTimeResolution: LocalTimeResolution.compatible,
+  ),
+);
+// 2025-03-09 03:30-04:00
+```
+
+With `reject`, `parse()` and local-field operations throw
+`InvalidLocalTimeException`. When thrown by `parse()`, the exception includes
+`diagnostics`; `tryParse()` returns `null`.
+
+The parse policy applies only to unoffset input parsed without an explicit
+`location`. Inputs with a numeric or `Z` offset and explicit `location` keep
+their existing behavior. When a policy is set, hour-only offsets such as `+08`
+are rejected; write `+08:00` or omit the policy. Resolution uses the timezone
+data you loaded; times beyond its last recorded transition are treated as
+ordinary local times.
+
+These getters do not accept parameters. Use the explicit methods when you need
+to control resolution:
+
+| Getter | Explicit form |
+|---|---|
+| `dateOnly`, `startOfDay` | `startOf(DateTimeUnit.day, localTimeResolution: ...)` |
+| `endOfDay` | `endOf(DateTimeUnit.day, localTimeResolution: ...)` |
+| `startOfMonth` | `startOf(DateTimeUnit.month, localTimeResolution: ...)` |
+| `endOfMonth` | `endOf(DateTimeUnit.month, localTimeResolution: ...)` |
+| `tomorrow` | `addCalendarDays(1, localTimeResolution: ...)` |
+| `yesterday` | `subtractCalendarDays(1, localTimeResolution: ...)` |
+
+Operations that preserve the instant, such as `add()`, `subtract()`, and
+`inLocation()`, do not rebuild local fields and do not need this policy.
 
 ## Common tasks
 
@@ -127,8 +198,9 @@ final wallClock = beforeDst.addCalendarDays(1);       // 2025-03-10 00:00
 final physical = beforeDst.add(const Duration(days: 1)); // 2025-03-10 01:00
 ```
 
-If a calculated local time falls in a DST gap or overlap, the timezone
-database applies its implicit, region-specific resolution.
+If a result falls in a gap or overlap, the timezone database applies its
+implicit resolution. To choose it yourself, see
+[Local-time resolution](#local-time-resolution) above.
 
 ### Format output
 
@@ -145,6 +217,34 @@ final restored = EasyDateTime.fromIso8601String(
   options: const EasyParseOptions(),
 );
 ```
+
+### Preserve an IANA region in JSON data
+
+`toZonedIso8601String()` writes a zoned ISO 8601 string with a bracketed region
+so the location survives a round trip:
+
+```dart
+final tokyo = EasyDateTime(2026, 1, 18, 10, 30, 0, 0, 0, TimeZones.tokyo);
+final encoded = tokyo.toZonedIso8601String();
+// 2026-01-18T10:30:00.000+09:00[Asia/Tokyo]
+
+final restored = EasyDateTime.fromZonedIso8601String(encoded);
+// restored.locationName == 'Asia/Tokyo'
+```
+
+For standard years and whole-minute offsets, the output conforms to RFC 9557.
+See `toZonedIso8601String()` for extended years and sub-minute offsets.
+
+The reader requires a `Z`/`z` or numeric offset and accepts one optional
+time-zone suffix. Additional bracketed annotations are rejected rather than
+ignored. It does not take `EasyParseOptions`, because the offset and suffix
+already determine the instant and location. See `fromZonedIso8601String()` for
+the accepted forms and exceptions.
+
+Strings written by `toIso8601String()`, such as `...+0900`, need
+`fromIso8601String`. When migrating stored JSON, try the zoned parser first and
+fall back to `fromIso8601String(value, options: const EasyParseOptions())` for
+old payloads.
 
 ## DateTime API mapping
 
@@ -171,7 +271,7 @@ an IANA location must remain available.
 
 - `strict: false` maps to `EasyParseMode.compatible`
 - `strict: true` maps to `EasyParseMode.isoStrict`
-- `strict` is deprecated in `parse()` and `tryParse()`
+- `strict` is deprecated in `parse()`, `tryParse()`, and `fromIso8601String()`
 
 ```dart
 // Before

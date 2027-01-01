@@ -12,7 +12,9 @@ extension EasyDateTimeUtilities on EasyDateTime {
 
   /// Returns a new [EasyDateTime] with time set to 00:00:00.000.
   ///
-  /// Useful for date-only comparisons or getting the start of a day.
+  /// Useful for date-only comparisons or getting the start of a day. Keeps the
+  /// implicit resolution. To control it, pass `localTimeResolution` to
+  /// `startOf(DateTimeUnit.day, ...)`.
   ///
   /// ```dart
   /// final now = EasyDateTime.now();  // 2025-12-01 14:30:00
@@ -23,12 +25,18 @@ extension EasyDateTimeUtilities on EasyDateTime {
 
   /// Alias for [dateOnly]. Returns start of the day (00:00:00.000).
   ///
+  /// Keeps the implicit resolution. To control it, pass `localTimeResolution`
+  /// to `startOf(DateTimeUnit.day, ...)`.
+  ///
   /// ```dart
   /// final dayStart = EasyDateTime.now().startOfDay;
   /// ```
   EasyDateTime get startOfDay => dateOnly;
 
   /// Returns end of the day (23:59:59.999999).
+  ///
+  /// Keeps the implicit resolution. To control it, pass `localTimeResolution`
+  /// to `endOf(DateTimeUnit.day, ...)`.
   ///
   /// ```dart
   /// final dayEnd = EasyDateTime.now().endOfDay;
@@ -47,6 +55,9 @@ extension EasyDateTimeUtilities on EasyDateTime {
 
   /// Returns the first day of the current month at 00:00:00.
   ///
+  /// Keeps the implicit resolution. To control it, pass `localTimeResolution`
+  /// to `startOf(DateTimeUnit.month, ...)`.
+  ///
   /// ```dart
   /// final dt = EasyDateTime(2025, 12, 15);
   /// final monthStart = dt.startOfMonth;  // 2025-12-01 00:00:00
@@ -62,7 +73,9 @@ extension EasyDateTimeUtilities on EasyDateTime {
 
   /// Returns the last day of the current month at 23:59:59.999999.
   ///
-  /// Correctly handles months with different lengths and leap years.
+  /// Correctly handles months with different lengths and leap years. Keeps the
+  /// implicit resolution. To control it, pass `localTimeResolution` to
+  /// `endOf(DateTimeUnit.month, ...)`.
   ///
   /// ```dart
   /// final dt = EasyDateTime(2025, 2, 15);
@@ -95,8 +108,8 @@ extension EasyDateTimeUtilities on EasyDateTime {
   ///
   /// Unlike [add] with `Duration(days: N)` which adds exactly N×24 hours,
   /// this method adds calendar days while keeping the same local time when it
-  /// is valid. A resulting gap or overlap uses the current implicit timezone
-  /// resolution.
+  /// is valid. Pass [localTimeResolution] to control a resulting gap or
+  /// overlap; see [LocalTimeResolution]. `null` keeps the implicit behavior.
   ///
   /// ```dart
   /// // DST spring forward (2025-03-09 in New York, 23-hour day):
@@ -112,14 +125,18 @@ extension EasyDateTimeUtilities on EasyDateTime {
   /// EasyDateTime(2025, 1, 31).addCalendarDays(1);  // 2025-02-01
   /// EasyDateTime(2025, 12, 31).addCalendarDays(1); // 2026-01-01
   /// ```
-  EasyDateTime addCalendarDays(int days) => copyWith(day: day + days);
+  EasyDateTime addCalendarDays(
+    int days, {
+    LocalTimeResolution? localTimeResolution,
+  }) => copyWith(day: day + days, localTimeResolution: localTimeResolution);
 
   /// Subtracts [days] calendar days from this datetime, preserving the time.
   ///
   /// Unlike [subtract] with `Duration(days: N)` which subtracts exactly
   /// N×24 hours, this method subtracts calendar days while keeping the
-  /// same local time when it is valid. A resulting gap or overlap uses the
-  /// current implicit timezone resolution.
+  /// same local time when it is valid. Pass [localTimeResolution] to control a
+  /// resulting gap or overlap; see [LocalTimeResolution]. `null` keeps the
+  /// implicit behavior.
   ///
   /// ```dart
   /// // DST fall back (2025-11-02 in New York, 25-hour day):
@@ -129,7 +146,10 @@ extension EasyDateTimeUtilities on EasyDateTime {
   /// dt.subtractCalendarDays(1);     // 2025-11-02 00:00 ✓ (same time)
   /// dt.subtract(Duration(days: 1)); // 2025-11-02 01:00   (24h earlier)
   /// ```
-  EasyDateTime subtractCalendarDays(int days) => copyWith(day: day - days);
+  EasyDateTime subtractCalendarDays(
+    int days, {
+    LocalTimeResolution? localTimeResolution,
+  }) => copyWith(day: day - days, localTimeResolution: localTimeResolution);
 
   // ============================================================
   // Relative Day Getters
@@ -137,8 +157,9 @@ extension EasyDateTimeUtilities on EasyDateTime {
 
   /// Returns the next calendar day at the same local time.
   ///
-  /// Uses calendar day arithmetic, not physical time. A resulting DST gap or
-  /// overlap uses the current implicit timezone resolution.
+  /// Uses calendar day arithmetic, not physical time. A resulting gap or
+  /// overlap uses the implicit resolution; use
+  /// `addCalendarDays(1, localTimeResolution: ...)` to control it.
   ///
   /// Equivalent to `addCalendarDays(1)`.
   ///
@@ -149,8 +170,9 @@ extension EasyDateTimeUtilities on EasyDateTime {
 
   /// Returns the previous calendar day at the same local time.
   ///
-  /// Uses calendar day arithmetic, not physical time. A resulting DST gap or
-  /// overlap uses the current implicit timezone resolution.
+  /// Uses calendar day arithmetic, not physical time. A resulting gap or
+  /// overlap uses the implicit resolution; use
+  /// `subtractCalendarDays(1, localTimeResolution: ...)` to control it.
   ///
   /// Equivalent to `subtractCalendarDays(1)`.
   ///

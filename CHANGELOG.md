@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2027-01-02
+
+### Added
+
+- Added `LocalTimeResolution` to control how local times are resolved when a
+  timezone change skips or repeats them. `EasyDateTime.fromLocalFields()`,
+  calendar operations, and `EasyParseOptions` accept this optional policy.
+- Added `InvalidLocalTimeException` and `LocalTimeIssue` to report local times
+  rejected by `LocalTimeResolution.reject`. The exception includes the local
+  fields, issue, and policy; when thrown by `parse()`, it also includes parse
+  diagnostics. `tryParse()` returns `null` instead of throwing.
+- Added `EasyDateTime.toZonedIso8601String()` and
+  `EasyDateTime.fromZonedIso8601String()` to preserve an IANA region or fixed
+  offset when converting to and from ISO 8601 strings, so stored values can be
+  restored in the same location.
+
+### Changed
+
+- Setting `EasyParseOptions.localTimeResolution` rejects offsets without
+  minutes, such as `+08`. Use a complete offset such as `+08:00`, or leave the
+  policy unset.
+
 ## [0.12.4] - 2026-11-08
 
 ### Fixed

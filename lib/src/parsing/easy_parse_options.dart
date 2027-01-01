@@ -1,3 +1,5 @@
+import 'local_time_resolution.dart';
+
 /// Parsing behavior modes for [EasyDateTime] string parsing.
 enum EasyParseMode {
   /// Preserve the legacy parsing behavior.
@@ -27,6 +29,7 @@ final class EasyParseOptions {
   const EasyParseOptions({
     this.mode = EasyParseMode.compatible,
     this.offsetResolution = OffsetResolution.fixed,
+    this.localTimeResolution,
   });
 
   /// Parsing mode to use.
@@ -34,4 +37,16 @@ final class EasyParseOptions {
 
   /// How timezone offsets should be resolved.
   final OffsetResolution offsetResolution;
+
+  /// Policy for resolving local fields in timezone gaps or overlaps.
+  ///
+  /// `null` keeps the implicit resolution. The policy applies only to input
+  /// without an offset parsed without an explicit `location`. When this policy
+  /// is set, hour-only offsets such as `+08` are rejected: write `+08:00` or
+  /// omit the policy.
+  ///
+  /// When [LocalTimeResolution.reject] finds a gap or overlap,
+  /// `EasyDateTime.parse()` throws `InvalidLocalTimeException` with parse
+  /// diagnostics attached. `EasyDateTime.tryParse()` returns `null`.
+  final LocalTimeResolution? localTimeResolution;
 }

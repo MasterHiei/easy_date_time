@@ -1,6 +1,6 @@
 name: easy_date_time
 description: An enhanced DateTime implementation with explicit IANA timezone support.
-version: 0.12.4
+version: 0.13.0
 homepage: https://github.com/MasterHiei/easy_date_time
 repository: https://github.com/MasterHiei/easy_date_time
 issue_tracker: https://github.com/MasterHiei/easy_date_time/issues
@@ -22,6 +22,6 @@ dependencies:
 
 dev_dependencies:
   # test_core allows a frontend client that predates Dart 3's SDK layout.
-  frontend_server_client: ^4.0.0
+  frontend_server_client: ^4.1.0
   lints: ^6.1.0
   test: ^1.31.1

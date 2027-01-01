@@ -1,65 +1,71 @@
 # AGENTS.md
 
-Root rules only. Read this file before changing the repository; add a scoped
-`AGENTS.md` only when a subtree genuinely needs stricter rules.
+## Before editing
 
-## Start
+- Run `git status --short`. Preserve existing changes, including untracked
+  files.
+- Use the requested branch or create a descriptive branch from `main`. Avoid
+  tool-specific prefixes.
+- Use this root guide across the repository. Add scoped guidance only when a
+  subtree has distinct requirements.
+- Keep repository guidance public: include no credentials, private operational
+  details, or claims that cannot be verified from the repository.
+- If the request is ambiguous, state your assumptions or ask before editing.
+  Name what is unclear instead of guessing.
+- If a simpler approach exists, say so before implementing a larger one.
 
-- Inspect `git status --short` first. Preserve untracked and unrelated changes.
-- Read [doc/README.md](doc/README.md) before documentation work and
-  [CONTEXT.md](CONTEXT.md) before changing time semantics or terminology.
-- Verify public behavior in source, tests, and dependency documentation. Do not
-  infer timezone, DST, SDK, or parser behavior from a comment alone.
+## Find the owner
 
-## Roles and authority
+- Find the implementation, callers, and tests for the affected behavior.
+  Verify public behavior from source, tests, and the resolved dependency or SDK
+  contract; don't infer timezone, DST, SDK, or parser behavior from a comment.
+- Read the [domain guide](doc/agents/domain.md) for terminology and ADRs, the
+  [documentation map](doc/README.md) for authored docs, and the
+  [issue tracker guide](doc/agents/issue-tracker.md) for issue requirements.
 
-- **Maintainers** accept public API contracts, release notes, tags, and
-  publication.
-- **Contributors** propose focused code, tests, and authored documentation.
-- **Agents** work as contributors: they may inspect, edit, and verify the
-  requested scope, but never commit, push, tag, publish, or discard work unless
-  explicitly authorized.
+## Change and verify
 
-All repository guidance is public and must contain no credentials, private
-operational details, or claims that cannot be verified from the repository.
-
-## Contracts
-
-- `EasyDateTime` is an additive `DateTime` enhancement. Preserve public
-  behavior in v0.x unless a change is explicitly declared breaking.
+- Make the smallest coherent change that satisfies the request. Avoid
+  speculative abstractions, unrequested options, and defensive handling for
+  impossible scenarios.
+- Preserve public behavior in v0.x. `EasyDateTime` implements `DateTime`.
+- Get explicit maintainer approval and disclose any breaking change.
+- Touch only what the task requires. Match existing style; don't refactor or
+  reformat adjacent code, comments, or docs.
+- Remove only unused imports, variables, or functions your change created.
+  Mention unrelated dead code instead of deleting it.
 - Keep instant-preserving conversion distinct from local-field relocation.
-- Treat DST gaps and overlaps as observable behavior. Add boundary tests for
-  any code that constructs or rewrites local date/time fields.
-- Keep public examples compilable. Update their owning tests when a public API
-  or documented behavior changes.
+  Add boundary tests for timezone gaps and overlaps when changing local-field
+  construction or relocation.
+- Define success criteria before editing. Start a behavior change with a test
+  that reproduces the issue or proves the new behavior.
+- For multi-step work, keep a short plan with a verification step for each part.
+- Use judgment for trivial edits.
+- Update the docs and examples affected by a public change, using the owning
+  sources named in [doc/README.md](doc/README.md), and update the tests that own
+  changed examples.
+- Follow the local checks in [CONTRIBUTING.md](CONTRIBUTING.md) and the enforced
+  checks in [CI](.github/workflows/ci.yml). Run the checks that cover the change
+  and review the final diff.
 
-## Workflow
+## Git and remote operations
 
-1. Find the behavior owner, callers, tests, and applicable documentation.
-2. Make the smallest coherent change; do not add speculative abstractions.
-3. Run the narrowest relevant checks, then inspect the final diff.
-4. For public API, behavior, or terminology changes, update the sources named
-   in `doc/README.md`. Do not add plans to the public repository. Add an ADR
-   only for an accepted, durable decision that meets the criteria in
-   `doc/agents/domain.md` and has explicit maintainer approval.
-
-## Git safety
-
-- Stage only explicit, reviewed paths; inspect both `git diff --check` and
-  `git diff --cached` before a commit.
-- Never use reset, clean, checkout/restore, force-push, merge, tag, publish, or
-  destructive filesystem commands unless the user has explicitly requested the
-  exact operation.
-- Generated `doc/api/` output is ignored. Do not edit or stage it.
+- Get explicit authorization before committing, pushing, merging, tagging,
+  publishing, modifying remote issues, PRs, or settings, rewriting history, or
+  discarding work. This includes `reset`, `clean`, `checkout`/`restore`, and
+  force-pushing; run them only when requested. Maintainers approve release
+  notes, tags, and publication.
+- For an authorized commit, stage only reviewed paths and exclude generated
+  output. Check `git diff --check`, `git diff --cached --check`, and
+  `git diff --cached`.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues and specs for this repo live in GitHub Issues. See
-`doc/agents/issue-tracker.md`.
+Issues live in GitHub Issues. See `doc/agents/issue-tracker.md`.
 
 ### Domain docs
 
-This is a single-context repository. Read `CONTEXT.md` for domain vocabulary
-and `doc/README.md` for documentation authority. See `doc/agents/domain.md`.
+Single-context repository: `GLOSSARY.md` at the root and `doc/adr/` for
+decisions. See `doc/agents/domain.md`.

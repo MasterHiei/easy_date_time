@@ -4,7 +4,7 @@ import 'easy_parse_options.dart';
 
 /// Identifies where parsing failed.
 enum ParseFailureStage {
-  /// Input-level validation failed before `DateTime.parse` ran.
+  /// Input-level validation failed.
   validation,
 
   /// Input normalization failed before parsing could continue.

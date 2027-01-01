@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Verify release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate tag, version, changelog, and main ancestry
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          version=$(awk '$1 == "version:" {print $2; exit}' pubspec.yaml)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::pubspec.yaml must define an x.y.z version."
+            exit 1
+          fi
+          if [[ "$TAG" != "v$version" ]]; then
+            echo "::error::Tag $TAG does not match package version $version."
+            exit 1
+          fi
+
+          top=$(awk '/^## \[/ {line=$0; sub(/^## \[/, "", line); sub(/\].*/, "", line); print line; exit}' CHANGELOG.md)
+          if [[ "$top" != "$version" ]]; then
+            echo "::error::Top CHANGELOG entry ${top:-<missing>} does not match package version $version."
+            exit 1
+          fi
+
+          checked_out=$(git rev-parse HEAD)
+          if [[ "$checked_out" != "$SHA" ]]; then
+            echo "::error::Checked-out commit $checked_out does not match workflow commit $SHA."
+            exit 1
+          fi
+
+          tag_commit=$(git rev-parse "refs/tags/$TAG^{commit}")
+          if [[ "$tag_commit" != "$SHA" ]]; then
+            echo "::error::Tag $TAG points to $tag_commit instead of $SHA."
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::Release commit $SHA is not in origin/main history."
+            exit 1
+          fi
+
+          echo "Release $TAG at $SHA is ready to verify."
+
+  verify:
+    name: Verify full CI
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  publish:
+    name: Publish to pub.dev
+    needs: [guard, verify]
+    if: ${{ github.repository == 'MasterHiei/easy_date_time' }}
+    permissions:
+      id-token: write
+    uses: dart-lang/setup-dart/.github/workflows/publish.yml@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+    with:
+      environment: pub.dev
+      sdk: stable
+      use-flutter: false

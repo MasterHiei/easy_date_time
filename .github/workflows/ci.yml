@@ -1,32 +1,36 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PUB_CACHE: ${{ github.workspace }}/../dart-pub-cache
 
 jobs:
-  package_validation:
-    name: Package Validation
+  package:
+    name: Package
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         id: dart
         with:
           sdk: stable
@@ -44,8 +48,19 @@ jobs:
       - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed .
 
+      - name: Lint workflows
+        run: |
+          curl --fail --silent --show-error --location https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --silent --show-error --location https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_checksums.txt -o "$RUNNER_TEMP/actionlint-checksums.txt"
+          expected=$(awk '$2 == "actionlint_1.7.12_linux_amd64.tar.gz" {print $1}' "$RUNNER_TEMP/actionlint-checksums.txt")
+          test -n "$expected"
+          echo "$expected  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          # actionlint 1.7.12 predates the queue key used by the release workflow.
+          "$RUNNER_TEMP/actionlint" -shellcheck='' -ignore 'unexpected key "queue" for "concurrency" section'
+
       - name: Analyze project
-        run: dart analyze --fatal-infos --fatal-warnings lib test tool
+        run: dart analyze --fatal-infos --fatal-warnings lib test
 
       - name: Validate DartDoc
         run: dart doc --dry-run .
@@ -60,39 +75,12 @@ jobs:
           dart analyze --fatal-infos
           dart run main.dart
 
-  vm_coverage:
-    name: VM & Coverage
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
-        id: dart
-        with:
-          sdk: stable
-
-      - name: Cache dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.PUB_CACHE }}/hosted
-          key: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.dart.outputs.dart-version }}-coverage-1.15.1-${{ hashFiles('pubspec.yaml') }}
-          restore-keys: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.dart.outputs.dart-version }}-coverage-1.15.1-
-
-      - name: Install dependencies
-        run: dart pub get --no-example
-
-      - name: Run VM tests with coverage
+      - name: Run VM tests with coverage (95% minimum)
         env:
           TZ: UTC
         run: |
-          dart pub global activate coverage 1.15.1
-          dart pub global run coverage:test_with_coverage --branch-coverage --out=coverage
-
-      - name: Check line coverage (95% minimum)
-        run: dart run tool/check_coverage_threshold.dart coverage/lcov.info 95
+          dart pub global activate coverage 1.16.2
+          dart pub global run coverage:test_with_coverage --fail-under=95 --out=coverage
 
       - name: Run host timezone regressions
         run: |
@@ -100,16 +88,15 @@ jobs:
           TZ=Pacific/Kiritimati dart test test/timezone/host_timezone_regression_test.dart
 
       - name: Upload coverage to Codecov
-        if: env.CODECOV_TOKEN != '' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         continue-on-error: true
         timeout-minutes: 1
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         with:
           files: coverage/lcov.info
           disable_search: true
-          fail_ci_if_error: true
 
   chrome:
     name: Chrome
@@ -120,7 +107,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         id: dart
         with:
           sdk: stable
@@ -138,20 +125,18 @@ jobs:
       - name: Run Chrome tests
         run: dart test -p chrome
 
-  # Separate jobs let Required CI detect a canceled compatibility runner.
   compatibility_minimum:
-    name: Compatibility (Ubuntu / Dart 3.10.0)
+    name: Compatibility (Dart 3.10.0)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       DART_SDK: '3.10.0'
-      DEPENDENCY_RESOLUTION: minimum-runtime
-    steps: &compatibility_steps
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         id: dart
         with:
           sdk: ${{ env.DART_SDK }}
@@ -160,55 +145,66 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.PUB_CACHE }}/hosted
-          key: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.dart.outputs.dart-version }}-${{ env.DEPENDENCY_RESOLUTION }}-${{ env.DEPENDENCY_RESOLUTION == 'minimum-runtime' && hashFiles('pubspec.yaml', 'example/pubspec.yaml', 'example/pubspec.lock') || hashFiles('pubspec.yaml') }}
-          restore-keys: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.dart.outputs.dart-version }}-${{ env.DEPENDENCY_RESOLUTION }}-
-
-      - name: Resolve current dependencies
-        if: env.DEPENDENCY_RESOLUTION == 'current'
-        run: dart pub get --no-example
+          key: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.dart.outputs.dart-version }}-minimum-runtime-${{ hashFiles('pubspec.yaml', 'example/pubspec.yaml', 'example/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.dart.outputs.dart-version }}-minimum-runtime-
 
       - name: Resolve minimum runtime dependencies and analyze
-        if: env.DEPENDENCY_RESOLUTION == 'minimum-runtime'
         run: |
           dart pub downgrade meta timezone --no-example
-          dart analyze --fatal-infos --fatal-warnings lib test tool
+          dart analyze --fatal-infos --fatal-warnings lib test
 
       - name: Run VM tests
         run: dart test
 
       - name: Validate example
-        if: env.DEPENDENCY_RESOLUTION == 'minimum-runtime'
         working-directory: example
         run: |
           dart pub get --enforce-lockfile
           dart analyze --fatal-infos
           dart run main.dart
 
-  compatibility_macos:
-    name: Compatibility (macOS / stable)
-    runs-on: macos-latest
-    timeout-minutes: 10
-    env: &current_dependencies
-      DART_SDK: stable
-      DEPENDENCY_RESOLUTION: current
-    steps: *compatibility_steps
+  compatibility_os:
+    name: Compatibility (${{ matrix.os }} / stable)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macOS
+            runner: macos-latest
+          - os: Windows
+            runner: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-  compatibility_windows:
-    name: Compatibility (Windows / stable)
-    runs-on: windows-latest
-    timeout-minutes: 10
-    env: *current_dependencies
-    steps: *compatibility_steps
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        id: dart
+        with:
+          sdk: stable
+
+      - name: Cache dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PUB_CACHE }}/hosted
+          key: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.dart.outputs.dart-version }}-root-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.dart.outputs.dart-version }}-root-
+
+      - name: Install dependencies
+        run: dart pub get --no-example
+
+      - name: Run VM tests
+        run: dart test
 
   required_ci:
     name: Required CI
     needs:
-      - package_validation
-      - vm_coverage
+      - package
       - chrome
       - compatibility_minimum
-      - compatibility_macos
-      - compatibility_windows
+      - compatibility_os
     if: ${{ always() }}
     runs-on: ubuntu-slim
     timeout-minutes: 2
@@ -218,4 +214,4 @@ jobs:
           JOBS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
-          jq -e 'length == 6 and all(.[]; .result == "success")' <<< "$JOBS" > /dev/null
+          jq -e 'length == 4 and all(.[]; .result == "success")' <<< "$JOBS" > /dev/null
