@@ -91,6 +91,68 @@ final dt = EasyDateTime.parse(
 );
 ```
 
+### Local-time resolution
+
+Local fields can fall in a gap or overlap when a timezone changes its offset.
+In a gap, clocks jump forward and the requested local time does not exist; in
+an overlap, clocks fall back and the same local time occurs at two instants.
+Pass `LocalTimeResolution` to resolve these cases explicitly instead of relying
+on the timezone's implicit behavior.
+
+```dart
+final resolved = EasyDateTime.fromLocalFields(
+  year: 2025,
+  month: 3,
+  day: 9,
+  hour: 2,
+  minute: 30,
+  location: TimeZones.newYork,
+  localTimeResolution: LocalTimeResolution.compatible,
+);
+// 2025-03-09 03:30-04:00: the 02:30 gap shifts forward.
+// LocalTimeResolution.reject throws InvalidLocalTimeException for the same
+// fields.
+```
+
+| Policy | Gap (resolved local time) | Overlap (chosen instant) |
+|---|---|---|
+| `compatible` | Shift forward | Earlier instant |
+| `earlier` | Shift backward | Earlier instant |
+| `later` | Shift forward | Later instant |
+| `reject` | Throw `InvalidLocalTimeException` | Throw `InvalidLocalTimeException` |
+
+For new code, `compatible` is a reasonable explicit choice aligned with
+Temporal; use `reject` when nonexistent or ambiguous times should be reported
+to the user. It is not the legacy behavior used when no policy is supplied.
+
+The same policy works in `EasyParseOptions` for unoffset input parsed in the
+default location and in local-field operations such as `copyWith`,
+`addCalendarDays`, `startOf`, and `endOf`.
+
+```dart
+EasyDateTime.setDefaultLocation(TimeZones.newYork);
+final parsed = EasyDateTime.parse(
+  '2025-03-09T02:30:00',
+  options: const EasyParseOptions(
+    localTimeResolution: LocalTimeResolution.compatible,
+  ),
+);
+// 2025-03-09 03:30-04:00; LocalTimeResolution.reject throws
+// InvalidDateFormatException for the same input.
+```
+
+When `reject` applies, `fromLocalFields()` and local-field operations throw
+`InvalidLocalTimeException`, while `parse()` reports
+`InvalidDateFormatException` with `ParseDiagnostics.localTimeIssue` set to
+`nonexistent` or `ambiguous`. `tryParse()` returns `null`.
+
+The parse policy applies only to unoffset input parsed without an explicit
+`location`. Inputs with a numeric or `Z` offset, explicit `location`, and
+hour-only offsets such as `+08` keep their existing behavior. Legacy getters
+such as `startOfDay` also keep implicit resolution. Resolution uses the timezone
+data you loaded; times beyond its last recorded transition are treated as
+ordinary local times.
+
 ## Common tasks
 
 ### Parse dates and times without a timezone
@@ -128,7 +190,9 @@ final physical = beforeDst.add(const Duration(days: 1)); // 2025-03-10 01:00
 ```
 
 If a calculated local time falls in a DST gap or overlap, the timezone
-database applies its implicit, region-specific resolution.
+database applies its implicit, region-specific resolution. Pass a
+`LocalTimeResolution` to `copyWith`, `copyWithClamped`, `addCalendarDays`,
+`subtractCalendarDays`, `startOf`, or `endOf` instead.
 
 ### Format output
 
@@ -145,6 +209,31 @@ final restored = EasyDateTime.fromIso8601String(
   options: const EasyParseOptions(),
 );
 ```
+
+### Preserve an IANA region in JSON data
+
+`toZonedIso8601String()` writes an RFC 9557-style string with a bracketed region
+so the location survives a round trip:
+
+```dart
+final tokyo = EasyDateTime(2026, 1, 18, 10, 30, 0, 0, 0, TimeZones.tokyo);
+final encoded = tokyo.toZonedIso8601String();
+// 2026-01-18T10:30:00.000+09:00[Asia/Tokyo]
+
+final restored = EasyDateTime.fromZonedIso8601String(encoded);
+// restored.locationName == 'Asia/Tokyo'
+```
+
+For standard years and whole-minute offsets, the output conforms to RFC 9557.
+See `toZonedIso8601String()` for extended years and sub-minute offsets.
+
+The parser requires a `Z`/`z` or numeric offset, accepts one optional time-zone
+suffix, and rejects extra bracketed tags. It reads the output forms above and
+offset-only strings. Legacy `toIso8601String()` values such as `...+0900` still
+use `fromIso8601String`. When migrating stored JSON, try the zoned parser first
+and fall back to
+`fromIso8601String(value, options: const EasyParseOptions())` for old payloads.
+See `fromZonedIso8601String()` for all accepted forms and exceptions.
 
 ## DateTime API mapping
 

@@ -6,10 +6,14 @@ import 'easy_date_time_init.dart' as init;
 import 'exceptions/exceptions.dart';
 import 'parsing/easy_parse_options.dart';
 import 'parsing/fixed_offset_location.dart';
+import 'parsing/local_time_resolution.dart';
+import 'timezones.dart';
 
 part 'easy_date_time_formatting.dart';
+part 'easy_date_time_local_resolution.dart';
 part 'easy_date_time_parsing.dart';
 part 'easy_date_time_utilities.dart';
+part 'easy_date_time_zoned_iso8601.dart';
 
 /// A timezone-aware DateTime implementation.
 ///
@@ -105,8 +109,9 @@ class EasyDateTime implements DateTime {
   /// ## DST Boundary Behavior
   ///
   /// The underlying timezone database resolves local times in DST gaps and
-  /// overlaps. Its choice can differ by region; callers that need a specific
-  /// business policy must not rely on this constructor's implicit resolution.
+  /// overlaps, and its choice can differ by region. Use
+  /// [EasyDateTime.fromLocalFields] with [LocalTimeResolution] when you need a
+  /// specific policy.
   ///
   /// **Throws [TimeZoneNotInitializedException]** if [EasyDateTime.initializeTimeZone]
   /// has not been called at app startup.
@@ -149,6 +154,59 @@ class EasyDateTime implements DateTime {
          millisecond,
          microsecond,
        );
+
+  /// Creates an [EasyDateTime] from local calendar and clock fields.
+  ///
+  /// Pass [localTimeResolution] to resolve a gap or overlap explicitly; see
+  /// [LocalTimeResolution] for the available policies. Passing `null` keeps
+  /// the legacy implicit resolution. If [location] is omitted, the configured
+  /// default or local location is used.
+  ///
+  /// **Throws [InvalidLocalTimeException]** when [localTimeResolution] rejects
+  /// a gap or overlap.
+  ///
+  /// **Throws [TimeZoneNotInitializedException]** if the timezone database has
+  /// not been initialized and a location from the database is required.
+  ///
+  /// ```dart
+  /// final ny = TimeZones.newYork;
+  /// final shifted = EasyDateTime.fromLocalFields(
+  ///   year: 2025,
+  ///   month: 3,
+  ///   day: 9,
+  ///   hour: 2,
+  ///   minute: 30,
+  ///   location: ny,
+  ///   localTimeResolution: LocalTimeResolution.compatible,
+  /// );
+  /// // 2025-03-09 03:30-04:00; LocalTimeResolution.reject throws
+  /// // InvalidLocalTimeException for the same fields.
+  /// ```
+  factory EasyDateTime.fromLocalFields({
+    required int year,
+    int month = 1,
+    int day = 1,
+    int hour = 0,
+    int minute = 0,
+    int second = 0,
+    int millisecond = 0,
+    int microsecond = 0,
+    Location? location,
+    LocalTimeResolution? localTimeResolution,
+  }) {
+    return EasyDateTime._(
+      _createLocalTzDateTime(location ?? config.effectiveDefaultLocation, (
+        year: year,
+        month: month,
+        day: day,
+        hour: hour,
+        minute: minute,
+        second: second,
+        millisecond: millisecond,
+        microsecond: microsecond,
+      ), localTimeResolution),
+    );
+  }
 
   /// Creates an [EasyDateTime] from an existing [TZDateTime].
   EasyDateTime._(this._tzDateTime);
@@ -413,6 +471,12 @@ class EasyDateTime implements DateTime {
   /// When neither the input nor the call specifies a timezone, the calendar
   /// and clock fields are interpreted in [effectiveDefaultLocation]. Date-only
   /// input starts at midnight. The location's rules resolve any gap or overlap.
+  ///
+  /// When [options] sets [EasyParseOptions.localTimeResolution], unoffset
+  /// input without an explicit [location] uses that policy. A rejected local
+  /// time is thrown as [InvalidDateFormatException]; [tryParse] returns `null`.
+  /// See [EasyParseOptions.localTimeResolution] for the inputs that use the
+  /// policy and the available diagnostics.
   ///
   /// If you pass [location], the result represents the instant returned by
   /// [DateTime.parse] in that location. For input without a timezone, Dart
@@ -763,8 +827,61 @@ class EasyDateTime implements DateTime {
   @override
   String toIso8601String() => _tzDateTime.toIso8601String();
 
+  /// Returns an RFC 9557-style zoned ISO 8601 string preserving the IANA
+  /// location.
+  ///
+  /// For years in the four-digit standard range and whole-minute offsets, the
+  /// output conforms to RFC 9557 and includes a colon-formatted offset and a
+  /// bracketed region, such as `2025-12-01T10:30:00.000+09:00[Asia/Tokyo]`.
+  /// UTC values use `Z[UTC]`, and synthetic fixed offsets use a numeric suffix
+  /// such as `[+05:45]`.
+  ///
+  /// For IANA locations whose historical offset has sub-minute precision, the
+  /// result uses `Z[region]` so the instant remains exact. Years outside
+  /// `0000-9999` use the signed six-digit form shared with Dart's [DateTime]
+  /// (`+010000`, `-012345`), an extension beyond RFC 3339/RFC 9557.
+  ///
+  /// **Throws [UnsupportedError]** for a synthetic fixed-offset location with
+  /// a sub-minute offset.
+  String toZonedIso8601String() => _formatZonedIso8601(this);
+
   @override
   String toString() => _tzDateTime.toString();
+
+  // ============================================================
+  // Parsing from Zoned ISO 8601
+  // ============================================================
+
+  /// Creates an [EasyDateTime] from an RFC 9557-style zoned ISO 8601 string.
+  ///
+  /// Supported forms include:
+  /// - `2025-12-01T10:30:00+09:00[Asia/Tokyo]`
+  /// - `2025-07-01T12:00:00Z[Europe/Paris]`
+  /// - `2026-01-18T10:30:00+05:45[+05:45]`
+  /// - Offset-only strings, which restore fixed offset or UTC locations.
+  ///
+  /// Parsing checks calendar fields strictly and retains explicit numeric
+  /// offsets as fixed locations. It requires a `Z`/`z` or numeric offset,
+  /// accepts `T`/`t`, truncates fractional seconds beyond microseconds, and
+  /// allows one optional time-zone suffix (`[Region]`, `[+05:45]`, or
+  /// `[!Region]`). Extra bracketed tags such as `[u-ca=iso8601]` are rejected.
+  /// Years may have four to six digits with an optional sign; formatting uses
+  /// the signed six-digit form outside `0000-9999`.
+  ///
+  /// For a named region with a known numeric offset, the offset must match the
+  /// region at that instant and selects the occurrence during an overlap.
+  /// `Z`, `z`, and `-00:00` mark the local offset as unknown: with a region
+  /// suffix they give a UTC instant displayed in that region, and without a
+  /// suffix they map to UTC. Unknown regions or offsets that do not match the
+  /// suffix throw [InvalidTimeZoneException]; malformed input, invalid suffix
+  /// syntax, or invalid calendar fields throw [InvalidDateFormatException].
+  ///
+  /// Region suffixes require the timezone database; `Z`, UTC, and numeric
+  /// fixed-offset forms do not. When the database is required but not
+  /// initialized, [TimeZoneNotInitializedException] is thrown.
+  factory EasyDateTime.fromZonedIso8601String(String dateTimeString) {
+    return _parseZonedIso8601(dateTimeString);
+  }
 
   // ============================================================
   // Parsing from ISO 8601
@@ -856,9 +973,12 @@ class EasyDateTime implements DateTime {
   /// For month/year changes that should clamp to valid dates, use
   /// [copyWithClamped] instead.
   ///
-  /// When the receiver is statically typed as [DateTime], Dart selects its
-  /// `copyWith()` extension and returns a core [DateTime]. Keep the receiver
-  /// typed as [EasyDateTime] when its [location] must remain available.
+  /// Pass [localTimeResolution] to resolve a resulting gap or overlap
+  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
+  /// keeps the legacy implicit resolution. When the receiver is statically typed as [DateTime], Dart
+  /// selects its `copyWith()` extension and returns a core [DateTime]. Keep
+  /// the receiver typed as [EasyDateTime] when its [location] must remain
+  /// available.
   EasyDateTime copyWith({
     Location? location,
     int? year,
@@ -869,17 +989,19 @@ class EasyDateTime implements DateTime {
     int? second,
     int? millisecond,
     int? microsecond,
+    LocalTimeResolution? localTimeResolution,
   }) {
-    return EasyDateTime(
-      year ?? this.year,
-      month ?? this.month,
-      day ?? this.day,
-      hour ?? this.hour,
-      minute ?? this.minute,
-      second ?? this.second,
-      millisecond ?? this.millisecond,
-      microsecond ?? this.microsecond,
-      location ?? this.location,
+    return EasyDateTime.fromLocalFields(
+      year: year ?? this.year,
+      month: month ?? this.month,
+      day: day ?? this.day,
+      hour: hour ?? this.hour,
+      minute: minute ?? this.minute,
+      second: second ?? this.second,
+      millisecond: millisecond ?? this.millisecond,
+      microsecond: microsecond ?? this.microsecond,
+      location: location ?? this.location,
+      localTimeResolution: localTimeResolution,
     );
   }
 
@@ -907,6 +1029,10 @@ class EasyDateTime implements DateTime {
   /// final nextMonth = date.copyWithClamped(month: date.month + 1);
   /// print(nextMonth);  // 2025-02-28 (not March!)
   /// ```
+  ///
+  /// Pass [localTimeResolution] to resolve a resulting gap or overlap
+  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
+  /// keeps the legacy implicit resolution.
   EasyDateTime copyWithClamped({
     Location? location,
     int? year,
@@ -917,6 +1043,7 @@ class EasyDateTime implements DateTime {
     int? second,
     int? millisecond,
     int? microsecond,
+    LocalTimeResolution? localTimeResolution,
   }) {
     final targetYear = year ?? this.year;
     final targetMonth = month ?? this.month;
@@ -928,20 +1055,25 @@ class EasyDateTime implements DateTime {
     // Clamp the day to valid range
     final clampedDay = targetDay > lastDayOfMonth ? lastDayOfMonth : targetDay;
 
-    return EasyDateTime(
-      targetYear,
-      targetMonth,
-      clampedDay,
-      hour ?? this.hour,
-      minute ?? this.minute,
-      second ?? this.second,
-      millisecond ?? this.millisecond,
-      microsecond ?? this.microsecond,
-      location ?? this.location,
+    return EasyDateTime.fromLocalFields(
+      year: targetYear,
+      month: targetMonth,
+      day: clampedDay,
+      hour: hour ?? this.hour,
+      minute: minute ?? this.minute,
+      second: second ?? this.second,
+      millisecond: millisecond ?? this.millisecond,
+      microsecond: microsecond ?? this.microsecond,
+      location: location ?? this.location,
+      localTimeResolution: localTimeResolution,
     );
   }
 
   /// Returns a new [EasyDateTime] set to the start of the specified [unit].
+  ///
+  /// Pass [localTimeResolution] to resolve a resulting gap or overlap
+  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
+  /// keeps the legacy implicit resolution.
   ///
   /// ```dart
   /// final dt = EasyDateTime(2025, 6, 15, 14, 30, 45);
@@ -950,69 +1082,65 @@ class EasyDateTime implements DateTime {
   /// dt.startOf(DateTimeUnit.month); // 2025-06-01 00:00:00
   /// dt.startOf(DateTimeUnit.year);  // 2025-01-01 00:00:00
   /// ```
-  EasyDateTime startOf(DateTimeUnit unit) {
+  EasyDateTime startOf(
+    DateTimeUnit unit, {
+    LocalTimeResolution? localTimeResolution,
+  }) {
     return switch (unit) {
-      DateTimeUnit.year => EasyDateTime(year, 1, 1, 0, 0, 0, 0, 0, location),
-      DateTimeUnit.month => EasyDateTime(
-        year,
-        month,
-        1,
-        0,
-        0,
-        0,
-        0,
-        0,
-        location,
+      DateTimeUnit.year => copyWith(
+        month: 1,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        millisecond: 0,
+        microsecond: 0,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.week => _startOfWeek(),
-      DateTimeUnit.day => EasyDateTime(
-        year,
-        month,
-        day,
-        0,
-        0,
-        0,
-        0,
-        0,
-        location,
+      DateTimeUnit.month => copyWith(
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        millisecond: 0,
+        microsecond: 0,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.hour => EasyDateTime(
-        year,
-        month,
-        day,
-        hour,
-        0,
-        0,
-        0,
-        0,
-        location,
+      DateTimeUnit.week => _startOfWeek(localTimeResolution),
+      DateTimeUnit.day => copyWith(
+        hour: 0,
+        minute: 0,
+        second: 0,
+        millisecond: 0,
+        microsecond: 0,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.minute => EasyDateTime(
-        year,
-        month,
-        day,
-        hour,
-        minute,
-        0,
-        0,
-        0,
-        location,
+      DateTimeUnit.hour => copyWith(
+        minute: 0,
+        second: 0,
+        millisecond: 0,
+        microsecond: 0,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.second => EasyDateTime(
-        year,
-        month,
-        day,
-        hour,
-        minute,
-        second,
-        0,
-        0,
-        location,
+      DateTimeUnit.minute => copyWith(
+        second: 0,
+        millisecond: 0,
+        microsecond: 0,
+        localTimeResolution: localTimeResolution,
+      ),
+      DateTimeUnit.second => copyWith(
+        millisecond: 0,
+        microsecond: 0,
+        localTimeResolution: localTimeResolution,
       ),
     };
   }
 
   /// Returns a new [EasyDateTime] set to the end of the specified [unit].
+  ///
+  /// Pass [localTimeResolution] to resolve a resulting gap or overlap
+  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
+  /// keeps the legacy implicit resolution.
   ///
   /// ```dart
   /// final dt = EasyDateTime(2025, 6, 15, 14, 30, 45);
@@ -1021,109 +1149,88 @@ class EasyDateTime implements DateTime {
   /// dt.endOf(DateTimeUnit.month); // 2025-06-30 23:59:59.999999
   /// dt.endOf(DateTimeUnit.year);  // 2025-12-31 23:59:59.999999
   /// ```
-  EasyDateTime endOf(DateTimeUnit unit) {
+  EasyDateTime endOf(
+    DateTimeUnit unit, {
+    LocalTimeResolution? localTimeResolution,
+  }) {
     return switch (unit) {
-      DateTimeUnit.year => EasyDateTime(
-        year,
-        12,
-        31,
-        23,
-        59,
-        59,
-        999,
-        999,
-        location,
+      DateTimeUnit.year => copyWith(
+        month: 12,
+        day: 31,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+        microsecond: 999,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.month => EasyDateTime(
-        year,
-        month + 1,
-        0,
-        23,
-        59,
-        59,
-        999,
-        999,
-        location,
+      DateTimeUnit.month => copyWith(
+        month: month + 1,
+        day: 0,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+        microsecond: 999,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.week => _endOfWeek(),
-      DateTimeUnit.day => EasyDateTime(
-        year,
-        month,
-        day,
-        23,
-        59,
-        59,
-        999,
-        999,
-        location,
+      DateTimeUnit.week => _endOfWeek(localTimeResolution),
+      DateTimeUnit.day => copyWith(
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+        microsecond: 999,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.hour => EasyDateTime(
-        year,
-        month,
-        day,
-        hour,
-        59,
-        59,
-        999,
-        999,
-        location,
+      DateTimeUnit.hour => copyWith(
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+        microsecond: 999,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.minute => EasyDateTime(
-        year,
-        month,
-        day,
-        hour,
-        minute,
-        59,
-        999,
-        999,
-        location,
+      DateTimeUnit.minute => copyWith(
+        second: 59,
+        millisecond: 999,
+        microsecond: 999,
+        localTimeResolution: localTimeResolution,
       ),
-      DateTimeUnit.second => EasyDateTime(
-        year,
-        month,
-        day,
-        hour,
-        minute,
-        second,
-        999,
-        999,
-        location,
+      DateTimeUnit.second => copyWith(
+        millisecond: 999,
+        microsecond: 999,
+        localTimeResolution: localTimeResolution,
       ),
     };
   }
 
   /// Returns the Monday of the current week at 00:00:00.000000.
-  EasyDateTime _startOfWeek() {
+  EasyDateTime _startOfWeek(LocalTimeResolution? localTimeResolution) {
     final daysToSubtract = weekday - DateTime.monday;
 
-    return EasyDateTime(
-      year,
-      month,
-      day - daysToSubtract,
-      0,
-      0,
-      0,
-      0,
-      0,
-      location,
+    return copyWith(
+      day: day - daysToSubtract,
+      hour: 0,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+      microsecond: 0,
+      localTimeResolution: localTimeResolution,
     );
   }
 
   /// Returns the Sunday of the current week at 23:59:59.999999.
-  EasyDateTime _endOfWeek() {
+  EasyDateTime _endOfWeek(LocalTimeResolution? localTimeResolution) {
     final daysToAdd = DateTime.sunday - weekday;
 
-    return EasyDateTime(
-      year,
-      month,
-      day + daysToAdd,
-      23,
-      59,
-      59,
-      999,
-      999,
-      location,
+    return copyWith(
+      day: day + daysToAdd,
+      hour: 23,
+      minute: 59,
+      second: 59,
+      millisecond: 999,
+      microsecond: 999,
+      localTimeResolution: localTimeResolution,
     );
   }
 

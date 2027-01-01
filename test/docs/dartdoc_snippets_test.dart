@@ -36,4 +36,33 @@ void main() {
     expect(utc.locationName, 'UTC');
     expect(tokyo.locationName, 'Asia/Tokyo');
   });
+
+  test('DartDoc fromLocalFields sample resolves a gap', () {
+    final ny = TimeZones.newYork;
+    final resolved = EasyDateTime.fromLocalFields(
+      year: 2025,
+      month: 3,
+      day: 9,
+      hour: 2,
+      minute: 30,
+      location: ny,
+      localTimeResolution: LocalTimeResolution.compatible,
+    );
+
+    expect(resolved.locationName, 'America/New_York');
+    expect((resolved.hour, resolved.minute), (3, 30));
+    expect(resolved.timeZoneOffset, const Duration(hours: -4));
+    expect(
+      () => EasyDateTime.fromLocalFields(
+        year: 2025,
+        month: 3,
+        day: 9,
+        hour: 2,
+        minute: 30,
+        location: ny,
+        localTimeResolution: LocalTimeResolution.reject,
+      ),
+      throwsA(isA<InvalidLocalTimeException>()),
+    );
+  });
 }

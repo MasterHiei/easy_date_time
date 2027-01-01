@@ -6,6 +6,7 @@ part of 'easy_date_time.dart';
 
 /// Pattern for timezone offset: +HH:MM, -HH:MM, +HHMM, -HHMM at end of string.
 final _timezoneOffsetPattern = RegExp(r'([+-])(\d{2}):?(\d{2})$');
+final _hourOnlyOffsetSuffixPattern = RegExp(r'[+-]\d{1,2}$');
 final _dateTimeSeparator = RegExp(r'[ T]');
 final _timeZoneMarker = RegExp(r'[zZ+-]');
 
@@ -13,11 +14,15 @@ ParseDiagnostics _parseDiagnosticsForStage({
   required EasyParseMode mode,
   required OffsetResolution offsetResolution,
   required ParseFailureStage stage,
+  LocalTimeResolution? localTimeResolution,
+  LocalTimeIssue? localTimeIssue,
 }) {
   return ParseDiagnostics(
     mode: mode,
     offsetResolution: offsetResolution,
     stage: stage,
+    localTimeResolution: localTimeResolution,
+    localTimeIssue: localTimeIssue,
   );
 }
 
@@ -27,6 +32,8 @@ _StagedFormatException _stagedFormatException(
   required EasyParseMode mode,
   required OffsetResolution offsetResolution,
   required ParseFailureStage stage,
+  LocalTimeResolution? localTimeResolution,
+  LocalTimeIssue? localTimeIssue,
 }) {
   return _StagedFormatException(
     message: error.message,
@@ -36,6 +43,8 @@ _StagedFormatException _stagedFormatException(
       mode: mode,
       offsetResolution: offsetResolution,
       stage: stage,
+      localTimeResolution: localTimeResolution,
+      localTimeIssue: localTimeIssue,
     ),
   );
 }
@@ -72,6 +81,16 @@ Duration? _extractTimezoneOffset(String input) {
   final minutes = int.parse(match.group(3)!);
 
   return Duration(hours: sign * hours, minutes: sign * minutes);
+}
+
+/// Whether [input] ends in an offset-like suffix after its time component.
+///
+/// Covers hour-only offsets such as `+08`, which legacy parsing accepts but
+/// [_extractTimezoneOffset] does not classify.
+bool _hasHourOnlyOffsetSuffix(String input) {
+  final timeStart = input.indexOf(_dateTimeSeparator);
+  if (timeStart < 0) return false;
+  return _hourOnlyOffsetSuffixPattern.hasMatch(input.substring(timeStart + 1));
 }
 
 /// Formats a Duration offset as a timezone offset string (e.g., +05:17).
@@ -145,6 +164,7 @@ EasyDateTime _parseDateTimeString(
     options: options,
     strict: strict,
   );
+  final effectiveLocalTimeResolution = options?.localTimeResolution;
 
   if (trimmed.isEmpty) {
     throw _StagedFormatException(
@@ -233,17 +253,31 @@ EasyDateTime _parseDateTimeString(
       );
     }
 
-    return EasyDateTime._(
-      TZDateTime(
-        config.effectiveDefaultLocation,
-        dt.year,
-        dt.month,
-        dt.day,
-        dt.hour,
-        dt.minute,
-        dt.second,
-        dt.millisecond,
-        dt.microsecond,
+    final localTimeResolution = _hasHourOnlyOffsetSuffix(trimmed)
+        ? null
+        : effectiveLocalTimeResolution;
+    return EasyDateTime.fromLocalFields(
+      year: dt.year,
+      month: dt.month,
+      day: dt.day,
+      hour: dt.hour,
+      minute: dt.minute,
+      second: dt.second,
+      millisecond: dt.millisecond,
+      microsecond: dt.microsecond,
+      location: config.effectiveDefaultLocation,
+      localTimeResolution: localTimeResolution,
+    );
+  } on InvalidLocalTimeException catch (error) {
+    throw _StagedFormatException(
+      message: error.message,
+      source: dateTimeString,
+      diagnostics: _parseDiagnosticsForStage(
+        mode: effectiveMode,
+        offsetResolution: effectiveResolution,
+        stage: ParseFailureStage.validation,
+        localTimeResolution: effectiveLocalTimeResolution,
+        localTimeIssue: error.issue,
       ),
     );
   } on FormatException catch (error) {
@@ -255,6 +289,30 @@ EasyDateTime _parseDateTimeString(
           location: location,
           strict: strict,
           options: options,
+        );
+      } on _StagedFormatException catch (normalizedError) {
+        final innerDiagnostics = normalizedError.diagnostics;
+        if (innerDiagnostics.stage == ParseFailureStage.validation &&
+            innerDiagnostics.localTimeResolution != null) {
+          throw _StagedFormatException(
+            message: normalizedError.message,
+            source: dateTimeString,
+            offset: normalizedError.offset,
+            diagnostics: _parseDiagnosticsForStage(
+              mode: effectiveMode,
+              offsetResolution: effectiveResolution,
+              stage: ParseFailureStage.validation,
+              localTimeResolution: innerDiagnostics.localTimeResolution,
+              localTimeIssue: innerDiagnostics.localTimeIssue,
+            ),
+          );
+        }
+        throw _stagedFormatException(
+          normalizedError,
+          source: dateTimeString,
+          mode: effectiveMode,
+          offsetResolution: effectiveResolution,
+          stage: ParseFailureStage.normalization,
         );
       } on FormatException catch (normalizedError) {
         throw _stagedFormatException(

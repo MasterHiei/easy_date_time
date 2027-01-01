@@ -12,6 +12,14 @@ import 'package:easy_date_time/easy_date_time.dart';
 
 const _jsonParseOptions = EasyParseOptions();
 
+EasyDateTime _parseStoredDateTime(String value) {
+  try {
+    return EasyDateTime.fromZonedIso8601String(value);
+  } on InvalidDateFormatException {
+    return EasyDateTime.fromIso8601String(value, options: _jsonParseOptions);
+  }
+}
+
 void main() {
   EasyDateTime.initializeTimeZone();
 
@@ -22,16 +30,17 @@ void main() {
   // --------------------------------------------------------
   print('Basic toJson/fromJson:');
   final dt = EasyDateTime(2025, 12, 25, 10, 30, 0, 0, 0, TimeZones.tokyo);
-  final json = dt.toIso8601String();
-  final restored = EasyDateTime.fromIso8601String(
-    json,
-    options: _jsonParseOptions,
-  );
+  final json = dt.toZonedIso8601String();
+  final restored = EasyDateTime.fromZonedIso8601String(json);
 
   print('  Original:  $dt');
   print('  JSON:      $json');
   print('  Restored:  $restored');
   print('  Same:      ${dt.isAtSameMomentAs(restored)}');
+  print('  Same zone: ${dt.locationName == restored.locationName}');
+
+  final legacyRestored = _parseStoredDateTime('2025-12-25T10:30:00.000+0900');
+  print('  Legacy payload readable: ${legacyRestored.hour == 10}');
   print('');
 
   // --------------------------------------------------------
@@ -110,15 +119,9 @@ class Event {
     return Event(
       id: json['id'] as String,
       title: json['title'] as String,
-      startTime: EasyDateTime.fromIso8601String(
-        json['startTime'] as String,
-        options: _jsonParseOptions,
-      ),
+      startTime: _parseStoredDateTime(json['startTime'] as String),
       endTime: json['endTime'] != null
-          ? EasyDateTime.fromIso8601String(
-              json['endTime'] as String,
-              options: _jsonParseOptions,
-            )
+          ? _parseStoredDateTime(json['endTime'] as String)
           : null,
     );
   }
@@ -126,8 +129,8 @@ class Event {
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
-    'startTime': startTime.toIso8601String(),
-    'endTime': endTime?.toIso8601String(),
+    'startTime': startTime.toZonedIso8601String(),
+    'endTime': endTime?.toZonedIso8601String(),
   };
 }
 
@@ -147,7 +150,7 @@ class User {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
-    'createdAt': createdAt.toIso8601String(),
-    'deletedAt': deletedAt?.toIso8601String(),
+    'createdAt': createdAt.toZonedIso8601String(),
+    'deletedAt': deletedAt?.toZonedIso8601String(),
   };
 }

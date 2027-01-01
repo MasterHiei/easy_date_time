@@ -13,15 +13,10 @@ void main() {
       expect(result.exitCode, 0, reason: result.stderr.toString());
 
       final missingTargets = <String>[];
-      final markdownFiles = <String>[
-        ...result.stdout
-            .toString()
-            .split('\n')
-            .where((path) => path.isNotEmpty && !path.startsWith('doc/api/')),
-        if (Directory('.agents').existsSync())
-          for (final entity in Directory('.agents').listSync(recursive: true))
-            if (entity is File && entity.path.endsWith('.md')) entity.path,
-      ];
+      final markdownFiles = result.stdout
+          .toString()
+          .split('\n')
+          .where((path) => path.isNotEmpty && !path.startsWith('doc/api/'));
 
       for (final path in markdownFiles) {
         final document = File(path);

@@ -74,13 +74,28 @@ EasyDateTime works with json_serializable via custom converters.
 See [freezed_example.dart](lib/integrations/freezed_example.dart) for the converter template:
 
 ~~~dart
+EasyDateTime parseStoredDateTime(String value) {
+  try {
+    return EasyDateTime.fromZonedIso8601String(value);
+  } on InvalidDateFormatException {
+    return EasyDateTime.fromIso8601String(
+      value,
+      options: const EasyParseOptions(),
+    );
+  }
+}
+
 class EasyDateTimeConverter implements JsonConverter<EasyDateTime, String> {
   const EasyDateTimeConverter();
 
   @override
-  EasyDateTime fromJson(String json) => EasyDateTime.fromIso8601String(json);
+  EasyDateTime fromJson(String json) => parseStoredDateTime(json);
 
   @override
-  String toJson(EasyDateTime object) => object.toIso8601String();
+  String toJson(EasyDateTime object) => object.toZonedIso8601String();
 }
 ~~~
+
+New payloads preserve the IANA region. Older payloads such as `...+0900` still
+load through `fromIso8601String` with `const EasyParseOptions()`, but only the
+fixed offset can be restored because the region was never stored.

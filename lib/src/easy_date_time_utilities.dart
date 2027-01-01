@@ -12,7 +12,10 @@ extension EasyDateTimeUtilities on EasyDateTime {
 
   /// Returns a new [EasyDateTime] with time set to 00:00:00.000.
   ///
-  /// Useful for date-only comparisons or getting the start of a day.
+  /// Useful for date-only comparisons or getting the start of a day. This
+  /// getter uses legacy implicit timezone resolution; use
+  /// `startOf(DateTimeUnit.day, localTimeResolution: ...)` for an explicit
+  /// policy.
   ///
   /// ```dart
   /// final now = EasyDateTime.now();  // 2025-12-01 14:30:00
@@ -95,8 +98,9 @@ extension EasyDateTimeUtilities on EasyDateTime {
   ///
   /// Unlike [add] with `Duration(days: N)` which adds exactly N×24 hours,
   /// this method adds calendar days while keeping the same local time when it
-  /// is valid. A resulting gap or overlap uses the current implicit timezone
-  /// resolution.
+  /// is valid. Pass [localTimeResolution] to resolve a resulting gap or overlap
+  /// explicitly; `reject` throws [InvalidLocalTimeException]. Passing `null`
+  /// keeps the legacy implicit resolution.
   ///
   /// ```dart
   /// // DST spring forward (2025-03-09 in New York, 23-hour day):
@@ -112,14 +116,19 @@ extension EasyDateTimeUtilities on EasyDateTime {
   /// EasyDateTime(2025, 1, 31).addCalendarDays(1);  // 2025-02-01
   /// EasyDateTime(2025, 12, 31).addCalendarDays(1); // 2026-01-01
   /// ```
-  EasyDateTime addCalendarDays(int days) => copyWith(day: day + days);
+  EasyDateTime addCalendarDays(
+    int days, {
+    LocalTimeResolution? localTimeResolution,
+  }) => copyWith(day: day + days, localTimeResolution: localTimeResolution);
 
   /// Subtracts [days] calendar days from this datetime, preserving the time.
   ///
   /// Unlike [subtract] with `Duration(days: N)` which subtracts exactly
   /// N×24 hours, this method subtracts calendar days while keeping the
-  /// same local time when it is valid. A resulting gap or overlap uses the
-  /// current implicit timezone resolution.
+  /// same local time when it is valid. Pass [localTimeResolution] to resolve a
+  /// resulting gap or overlap explicitly; `reject` throws
+  /// [InvalidLocalTimeException]. Passing `null` keeps the legacy implicit
+  /// resolution.
   ///
   /// ```dart
   /// // DST fall back (2025-11-02 in New York, 25-hour day):
@@ -129,7 +138,10 @@ extension EasyDateTimeUtilities on EasyDateTime {
   /// dt.subtractCalendarDays(1);     // 2025-11-02 00:00 ✓ (same time)
   /// dt.subtract(Duration(days: 1)); // 2025-11-02 01:00   (24h earlier)
   /// ```
-  EasyDateTime subtractCalendarDays(int days) => copyWith(day: day - days);
+  EasyDateTime subtractCalendarDays(
+    int days, {
+    LocalTimeResolution? localTimeResolution,
+  }) => copyWith(day: day - days, localTimeResolution: localTimeResolution);
 
   // ============================================================
   // Relative Day Getters

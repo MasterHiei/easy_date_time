@@ -1,18 +1,20 @@
 import '../parsing/easy_parse_options.dart';
 import '../parsing/parse_diagnostics.dart';
 
-/// Exception thrown when an invalid date string is provided for parsing.
+/// Exception thrown when a date string cannot be parsed or fails validation.
 ///
-/// The `parse()` method throws this when the input string doesn't match
-/// any supported date format (ISO 8601, YYYY/MM/DD format, etc.).
+/// `parse()` throws this for malformed input, invalid calendar or offset
+/// values, and local times rejected by the configured
+/// [EasyParseOptions.localTimeResolution]. Check [diagnostics] to see which
+/// stage and policy failed.
 ///
-/// **Solution**: Use `tryParse()` to safely handle potentially invalid dates:
+/// **Solution**: Use `tryParse()` when a `null` result is enough:
 ///
 /// ```dart
 /// final dateStr = getUserInput();
 /// final parsed = EasyDateTime.tryParse(dateStr);
 /// if (parsed == null) {
-///   print('Invalid date format');
+///   print('Could not parse date');
 /// }
 /// ```
 final class InvalidDateFormatException implements FormatException {

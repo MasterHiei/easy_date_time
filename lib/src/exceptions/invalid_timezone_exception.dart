@@ -1,11 +1,14 @@
 import '../parsing/parse_diagnostics.dart';
 
-/// Exception thrown when an invalid timezone location is provided.
+/// Exception thrown when a timezone identifier is unknown or does not match a
+/// timestamp.
 ///
-/// This occurs when trying to use a timezone identifier that doesn't exist
-/// in the IANA timezone database.
+/// `getLocation()` throws this for identifiers missing from the IANA timezone
+/// database. `fromZonedIso8601String()` also throws it when a numeric offset
+/// does not match the named region or the bracketed offset suffix.
 ///
-/// **Solution**: Use [getLocation()] with a valid IANA timezone identifier:
+/// **Solution**: Use [getLocation()] with a valid IANA timezone identifier, or
+/// make the offset and time-zone suffix agree:
 ///
 /// ```dart
 /// // Valid
@@ -15,7 +18,7 @@ import '../parsing/parse_diagnostics.dart';
 /// final invalid = getLocation('Invalid/Timezone');
 /// ```
 final class InvalidTimeZoneException implements Exception {
-  /// The invalid timezone identifier that was provided.
+  /// The unknown or conflicting timezone identifier.
   final String timeZoneId;
 
   /// The error message explaining why the timezone is invalid.
