@@ -1,16 +1,13 @@
 # Domain guidance
 
-Before changing date-time behavior or documenting it, read
-[GLOSSARY.md](../../GLOSSARY.md) and use its terms; don't drift to synonyms the
-glossary explicitly avoids. If a concept isn't in the glossary yet, note the
-gap for `/domain-modeling` rather than inventing language.
+Read [GLOSSARY.md](../../GLOSSARY.md) before changing date-time behavior or its
+documentation, and use its terms. If a concept is missing, note the missing
+term instead of inventing a name.
 
-If `GLOSSARY.md` or `doc/adr/` doesn't exist, proceed silently; don't flag the
-absence or suggest creating them upfront.
-
-Consult the relevant records in `doc/adr/` when changing an area they cover.
-If a change would contradict an existing ADR, surface the conflict explicitly
-rather than silently overriding it.
+If `GLOSSARY.md` or `doc/adr/` is absent, continue without creating either one.
+Read the relevant records in `doc/adr/` when changing an area they cover. If a
+change would contradict an existing ADR, report the conflict instead of
+overriding it.
 
 ## Architectural decisions
 

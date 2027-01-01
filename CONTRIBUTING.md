@@ -144,9 +144,8 @@ release with user-visible changes.
 
 1. Align the version in `pubspec.yaml`, the README install example, and the
    top CHANGELOG entry. Add the release date when preparing to publish.
-2. On the `main` commit you intend to release, verify that the `main` push CI
-   run passed, including `Required CI` and the Package Validation `Publish dry
-   run` step.
+2. On the `main` commit to release, confirm that the push CI run passed,
+   including `Required CI` and the Package Validation `Publish dry run` step.
 3. Push an immutable `v<version>` tag that matches `pubspec.yaml` at that
    commit. The tag push triggers the
    [publish workflow](.github/workflows/publish.yml).
